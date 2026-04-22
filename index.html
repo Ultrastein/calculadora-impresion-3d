@@ -1,0 +1,2181 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>PrintGest 3D</title>
+  <meta name="description" content="Sistema de gestión integral para cotización de impresión 3D en Argentina." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+    rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d0f18;
+      --bg2: #131625;
+      --bg3: #1a1e32;
+      --card: #1e2338;
+      --card2: #252b45;
+      --border: #2e3555;
+      --accent: #6c63ff;
+      --a2: #a78bfa;
+      --a3: #38bdf8;
+      --green: #22d3a0;
+      --red: #f87171;
+      --yellow: #fbbf24;
+      --text: #e8eaf6;
+      --t2: #94a3b8;
+      --t3: #64748b;
+      --r: 12px;
+      --shadow: 0 8px 32px rgba(0, 0, 0, .45)
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex
+    }
+
+    ::-webkit-scrollbar {
+      width: 5px;
+      height: 5px
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: var(--border);
+      border-radius: 99px
+    }
+
+    /* NAV */
+    nav {
+      width: 220px;
+      min-height: 100vh;
+      background: var(--bg2);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 12px;
+      gap: 4px;
+      flex-shrink: 0;
+      position: sticky;
+      top: 0;
+      height: 100vh
+    }
+
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 8px 20px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 8px
+    }
+
+    .nav-logo .emoji {
+      font-size: 1.5rem
+    }
+
+    .nav-logo h1 {
+      font-size: .9rem;
+      font-weight: 800;
+      background: linear-gradient(90deg, var(--a2), var(--a3));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      line-height: 1.2
+    }
+
+    .nav-logo small {
+      font-size: .62rem;
+      color: var(--t3);
+      display: block
+    }
+
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      cursor: pointer;
+      border: none;
+      background: none;
+      color: var(--t2);
+      font-family: 'Inter', sans-serif;
+      font-size: .83rem;
+      font-weight: 500;
+      width: 100%;
+      text-align: left;
+      transition: all .2s
+    }
+
+    .nav-btn:hover {
+      background: var(--bg3);
+      color: var(--text)
+    }
+
+    .nav-btn.active {
+      background: linear-gradient(135deg, #6c63ff22, #38bdf812);
+      color: var(--text);
+      border: 1px solid #6c63ff44
+    }
+
+    .nav-btn .ni {
+      font-size: 1.1rem;
+      width: 22px;
+      text-align: center
+    }
+
+    /* MAIN */
+    #app {
+      flex: 1;
+      overflow-y: auto;
+      min-height: 100vh
+    }
+
+    .page {
+      display: none;
+      padding: 28px 32px;
+      flex-direction: column;
+      gap: 24px
+    }
+
+    .page.active {
+      display: flex
+    }
+
+    /* PAGE HEADER */
+    .pg-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px
+    }
+
+    .pg-header h2 {
+      font-size: 1.3rem;
+      font-weight: 800
+    }
+
+    .pg-header p {
+      font-size: .8rem;
+      color: var(--t2);
+      margin-top: 2px
+    }
+
+    /* BUTTONS */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 18px;
+      border-radius: 8px;
+      border: none;
+      font-family: 'Inter', sans-serif;
+      font-size: .82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all .2s;
+      white-space: nowrap
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      color: #fff;
+      box-shadow: 0 4px 14px #6c63ff44
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 6px 20px #6c63ff66
+    }
+
+    .btn-outline {
+      background: transparent;
+      border: 1.5px solid var(--border);
+      color: var(--t2)
+    }
+
+    .btn-outline:hover {
+      border-color: var(--accent);
+      color: var(--text)
+    }
+
+    .btn-danger {
+      background: #f8717122;
+      border: 1px solid var(--red);
+      color: var(--red)
+    }
+
+    .btn-danger:hover {
+      background: #f8717144
+    }
+
+    .btn-sm {
+      padding: 6px 12px;
+      font-size: .75rem
+    }
+
+    .btn-green {
+      background: #22d3a022;
+      border: 1px solid var(--green);
+      color: var(--green)
+    }
+
+    .btn-green:hover {
+      background: #22d3a044
+    }
+
+    /* CARDS */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 20px
+    }
+
+    .card h3 {
+      font-size: .85rem;
+      font-weight: 700;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 8px
+    }
+
+    .metric-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px
+    }
+
+    .metric {
+      background: var(--card);
+      border: 1.5px solid var(--border);
+      border-radius: var(--r);
+      padding: 20px 22px;
+      transition: transform .2s, border-color .2s
+    }
+
+    .metric:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent)
+    }
+
+    .metric .mlabel {
+      font-size: .7rem;
+      font-weight: 600;
+      color: var(--t2);
+      text-transform: uppercase;
+      letter-spacing: .07em;
+      margin-bottom: 8px
+    }
+
+    .metric .mval {
+      font-size: 1.9rem;
+      font-weight: 800;
+      letter-spacing: -.02em
+    }
+
+    .metric .msub {
+      font-size: .7rem;
+      color: var(--t3);
+      margin-top: 6px
+    }
+
+    .metric:nth-child(1) .mval {
+      color: var(--yellow)
+    }
+
+    .metric:nth-child(2) .mval {
+      color: var(--a2)
+    }
+
+    .metric:nth-child(3) .mval {
+      color: var(--a3)
+    }
+
+    /* TWO COL */
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px
+    }
+
+    /* CHART */
+    .chart-wrap {
+      position: relative;
+      height: 270px
+    }
+
+    /* FORM GRID */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 14px
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px
+    }
+
+    .field label {
+      font-size: .7rem;
+      font-weight: 600;
+      color: var(--t2);
+      text-transform: uppercase;
+      letter-spacing: .05em
+    }
+
+    .field input,
+    .field select,
+    .field textarea {
+      background: var(--bg3);
+      border: 1.5px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: .85rem;
+      font-weight: 500;
+      padding: 8px 11px;
+      width: 100%;
+      outline: none;
+      transition: border-color .2s
+    }
+
+    .field input:focus,
+    .field select:focus,
+    .field textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px #6c63ff22
+    }
+
+    .field select option {
+      background: var(--bg3)
+    }
+
+    .field .srow {
+      display: flex;
+      align-items: center;
+      gap: 9px
+    }
+
+    .field input[type=range] {
+      flex: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      background: var(--border);
+      border-radius: 99px;
+      cursor: pointer;
+      border: none
+    }
+
+    .field input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 15px;
+      height: 15px;
+      background: var(--accent);
+      border-radius: 50%;
+      cursor: pointer;
+      box-shadow: 0 0 6px #6c63ff88
+    }
+
+    .sval {
+      min-width: 44px;
+      text-align: center;
+      font-size: .8rem;
+      font-weight: 700;
+      color: var(--a2);
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 7px
+    }
+
+    /* DETAIL TABLE */
+    .drow {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 11px;
+      border-radius: 7px;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+      font-size: .82rem
+    }
+
+    .drow .dl {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--t2)
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0
+    }
+
+    .drow .dv {
+      font-weight: 700
+    }
+
+    .sum-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 4px 2px;
+      font-size: .8rem
+    }
+
+    .sum-row .sl {
+      color: var(--t2)
+    }
+
+    .sum-row.hi {
+      border-top: 1px solid var(--border);
+      padding-top: 10px;
+      margin-top: 6px
+    }
+
+    .sum-row.hi .sl {
+      font-weight: 700;
+      color: var(--text);
+      font-size: .85rem
+    }
+
+    .sum-row.hi .sv {
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--a2)
+    }
+
+    .infobox {
+      background: #6c63ff12;
+      border: 1px solid #6c63ff44;
+      border-radius: 8px;
+      padding: 11px 13px;
+      font-size: .78rem;
+      color: var(--t2);
+      margin-top: 12px;
+      line-height: 1.5
+    }
+
+    .infobox strong {
+      color: var(--a2)
+    }
+
+    /* TABLE */
+    .tbl-wrap {
+      overflow-x: auto;
+      border-radius: var(--r);
+      border: 1px solid var(--border)
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .8rem
+    }
+
+    thead tr {
+      background: var(--card2)
+    }
+
+    thead th {
+      text-align: left;
+      padding: 11px 14px;
+      font-size: .68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--t2);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap
+    }
+
+    tbody tr {
+      background: var(--card);
+      transition: background .15s
+    }
+
+    tbody tr:hover {
+      background: var(--card2)
+    }
+
+    tbody tr:not(:last-child) td {
+      border-bottom: 1px solid var(--border)
+    }
+
+    tbody td {
+      padding: 11px 14px;
+      white-space: nowrap
+    }
+
+    td.td-acc {
+      font-weight: 700;
+      color: var(--a2)
+    }
+
+    td.td-g {
+      color: var(--green);
+      font-weight: 700
+    }
+
+    td.td-r {
+      color: var(--red);
+      font-weight: 700
+    }
+
+    /* STOCK BAR */
+    .stock-bar {
+      width: 100%;
+      height: 6px;
+      background: var(--border);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 4px
+    }
+
+    .stock-fill {
+      height: 100%;
+      border-radius: 99px;
+      transition: width .3s
+    }
+
+    /* MODAL */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: #00000088;
+      backdrop-filter: blur(4px);
+      z-index: 200;
+      display: none;
+      align-items: center;
+      justify-content: center
+    }
+
+    .overlay.open {
+      display: flex
+    }
+
+    .modal {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+      box-shadow: var(--shadow);
+      animation: fadeIn .2s
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: scale(.97)
+      }
+
+      to {
+        opacity: 1;
+        transform: scale(1)
+      }
+    }
+
+    .modal h3 {
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px
+    }
+
+    .modal-footer {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+      margin-top: 20px
+    }
+
+    /* BADGE */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 3px 9px;
+      border-radius: 99px;
+      font-size: .68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .05em
+    }
+
+    .badge-green {
+      background: #22d3a018;
+      color: var(--green);
+      border: 1px solid #22d3a033
+    }
+
+    .badge-yellow {
+      background: #fbbf2418;
+      color: var(--yellow);
+      border: 1px solid #fbbf2433
+    }
+
+    .badge-red {
+      background: #f8717118;
+      color: var(--red);
+      border: 1px solid #f8717133
+    }
+
+    /* ALERT */
+    .alert {
+      background: #22d3a012;
+      border: 1px solid #22d3a044;
+      border-radius: 9px;
+      padding: 12px 16px;
+      font-size: .8rem;
+      color: var(--green);
+      margin-bottom: 8px
+    }
+
+    .alert-err {
+      background: #f8717112;
+      border-color: #f8717144;
+      color: var(--red)
+    }
+
+    /* SECTION TITLE */
+    .sec-title {
+      font-size: .95rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px
+    }
+
+    .sec-title::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+      margin-left: 8px
+    }
+
+    /* CONFIG SECTION */
+    .cfg-group {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 20px
+    }
+
+    .cfg-group h4 {
+      font-size: .82rem;
+      font-weight: 700;
+      color: var(--t2);
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      margin-bottom: 14px
+    }
+
+    .radio-group {
+      display: flex;
+      flex-direction: column;
+      gap: 7px
+    }
+
+    .radio-opt {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      padding: 8px 11px;
+      border-radius: 7px;
+      border: 1.5px solid var(--border);
+      transition: all .2s;
+      font-size: .8rem;
+      font-weight: 500;
+      color: var(--t2)
+    }
+
+    .radio-opt:hover {
+      border-color: var(--accent);
+      background: var(--bg3)
+    }
+
+    .radio-opt.active {
+      border-color: var(--accent);
+      background: #6c63ff18;
+      color: var(--text)
+    }
+
+    .radio-opt input {
+      display: none
+    }
+
+    .rdot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      border: 2px solid var(--border);
+      flex-shrink: 0;
+      transition: all .2s
+    }
+
+    .radio-opt.active .rdot {
+      background: var(--accent);
+      border-color: var(--accent);
+      box-shadow: 0 0 8px #6c63ff88
+    }
+
+    .kanban-board {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      align-items: start
+    }
+
+    .kanban-col {
+      background: var(--bg2);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 14px;
+      min-height: 300px
+    }
+
+    .kanban-col-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--border)
+    }
+
+    .kanban-col-header h4 {
+      font-size: .8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: .07em
+    }
+
+    .col-count {
+      background: var(--border);
+      color: var(--t2);
+      border-radius: 99px;
+      padding: 2px 8px;
+      font-size: .72rem;
+      font-weight: 700
+    }
+
+    .k-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 13px;
+      margin-bottom: 9px;
+      cursor: grab;
+      transition: all .2s;
+      user-select: none
+    }
+
+    .k-card:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .4)
+    }
+
+    .k-card.dragging {
+      opacity: .5;
+      cursor: grabbing
+    }
+
+    .kanban-col.drag-over {
+      background: #6c63ff10;
+      border-color: var(--accent)
+    }
+
+    .k-card .kc-client {
+      font-size: .82rem;
+      font-weight: 700;
+      margin-bottom: 4px
+    }
+
+    .k-card .kc-meta {
+      font-size: .72rem;
+      color: var(--t2);
+      line-height: 1.5
+    }
+
+    .k-card .kc-price {
+      font-size: .82rem;
+      font-weight: 700;
+      color: var(--a2);
+      margin-top: 6px
+    }
+
+    .k-card .kc-actions {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px
+    }
+
+    .col-pendiente .kanban-col-header {
+      border-bottom-color: var(--t3)
+    }
+
+    .col-impresion .kanban-col-header {
+      border-bottom-color: var(--accent)
+    }
+
+    .col-postprocesado .kanban-col-header {
+      border-bottom-color: var(--yellow)
+    }
+
+    .col-listo .kanban-col-header {
+      border-bottom-color: var(--green)
+    }
+
+    /* CAD SECTION */
+    .cad-toggle {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      padding: 10px 0;
+      color: var(--t2);
+      font-size: .82rem;
+      font-weight: 600;
+      border: none;
+      background: none;
+      font-family: 'Inter', sans-serif
+    }
+
+    .cad-toggle:hover {
+      color: var(--text)
+    }
+
+    .cad-body {
+      display: none;
+      padding-top: 8px
+    }
+
+    .cad-body.open {
+      display: block
+    }
+
+    /* MAINTENANCE */
+    .log-entry {
+      display: flex;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: var(--bg3);
+      border: 1px solid var(--border);
+      margin-bottom: 7px;
+      align-items: flex-start
+    }
+
+    .log-entry .le-date {
+      font-size: .72rem;
+      font-weight: 700;
+      color: var(--a2);
+      white-space: nowrap;
+      min-width: 80px
+    }
+
+    .log-entry .le-body {
+      flex: 1
+    }
+
+    .log-entry .le-desc {
+      font-size: .82rem;
+      margin-bottom: 2px
+    }
+
+    .log-entry .le-meta {
+      font-size: .7rem;
+      color: var(--t3)
+    }
+
+    .log-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-size: .65rem;
+      font-weight: 700;
+      margin-right: 4px
+    }
+
+    .lb-mant {
+      background: #6c63ff18;
+      color: var(--a2)
+    }
+
+    .lb-limp {
+      background: #38bdf818;
+      color: var(--a3)
+    }
+
+    .lb-rep {
+      background: #f8717118;
+      color: var(--red)
+    }
+
+    .lb-cal {
+      background: #22d3a018;
+      color: var(--green)
+    }
+
+    /* CONFIRM MODAL */
+    .confirm-body {
+      font-size: .88rem;
+      line-height: 1.6;
+      color: var(--t2);
+      margin-bottom: 4px
+    }
+
+    .confirm-body strong {
+      color: var(--text)
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- NAV -->
+  <nav>
+    <div class="nav-logo">
+      <span class="emoji">🖨️</span>
+      <div>
+        <h1>PrintGest 3D</h1><small>Argentina · Marzo 2026</small>
+      </div>
+    </div>
+    <button class="nav-btn active" onclick="showPage('cotizador')" id="nb-cotizador"><span
+        class="ni">🧮</span>Cotizador</button>
+    <button class="nav-btn" onclick="showPage('printers')" id="nb-printers"><span class="ni">🖨️</span>Mis
+      Impresoras</button>
+    <button class="nav-btn" onclick="showPage('filaments')" id="nb-filaments"><span
+        class="ni">🎨</span>Inventario</button>
+    <button class="nav-btn" onclick="showPage('config')" id="nb-config"><span class="ni">⚙️</span>Configuración</button>
+    <button class="nav-btn" onclick="showPage('kanban')" id="nb-kanban"><span class="ni">📋</span>Órdenes /
+      Kanban</button>
+  </nav>
+
+  <div id="app">
+
+    <!-- ═══ COTIZADOR ═══════════════════════════════════════════════════════ -->
+    <div class="page active" id="page-cotizador">
+      <div class="pg-header">
+        <div>
+          <h2>🧮 Cotizador</h2>
+          <p>Calculá el costo y precio de venta de tu próximo trabajo</p>
+        </div>
+      </div>
+
+      <div id="q-alert"></div>
+
+      <div class="card">
+        <h3>📋 Datos del Trabajo</h3>
+        <div class="form-grid" style="grid-template-columns:1fr 1fr 1fr">
+          <div class="field">
+            <label>Impresora</label>
+            <select id="q-printer"></select>
+          </div>
+          <div class="field">
+            <label>Filamento / Bobina</label>
+            <select id="q-filament"></select>
+          </div>
+          <div class="field">
+            <label>Nombre del cliente</label>
+            <input type="text" id="q-client" placeholder="Opcional" />
+          </div>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card">
+          <h3>⚖️ Pesos del Modelo</h3>
+          <div class="form-grid">
+            <div class="field"><label>Peso modelo (g)</label><input type="number" id="q-wm" value="100" min="0"
+                step="5" /></div>
+            <div class="field"><label>Peso soportes (g)</label><input type="number" id="q-ws" value="20" min="0"
+                step="5" /></div>
+            <div class="field">
+              <label>Desperdicio (%)</label>
+              <div class="srow"><input type="range" id="q-phi" value="10" min="0" max="30"
+                  oninput="sv('q-phi','q-phi-v')" /><span class="sval" id="q-phi-v">10%</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+             <h3 style="margin-bottom:0">📦 Accesorios e Ítems Extra</h3>
+             <button class="btn btn-outline btn-sm" onclick="addExtraItem()">+ Agregar Ítem</button>
+          </div>
+          <div id="extra-items-list" style="margin-top:14px; display:flex; flex-direction:column; gap:8px;"></div>
+          
+          <h3 style="margin-top:20px">⏱️ Tiempos y Otros Fijos</h3>
+          <div class="form-grid">
+            <div class="field"><label>Tiempo impresión (h)</label><input type="number" id="q-th" value="10" min="0" step="0.5" /></div>
+            <div class="field"><label>Setup / Slicer (h)</label><input type="number" id="q-tsetup" value="0.5" min="0" step="0.1" /></div>
+            <div class="field"><label>Postprocesado (h)</label><input type="number" id="q-tpost" value="0.5" min="0" step="0.1" /></div>
+            <div class="field"><label>Otros costos extra fijos ($)</label><input type="number" id="q-cextra" value="0" min="0" step="100" /></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>📈 Estrategia de Precio</h3>
+        <div class="form-grid" style="align-items:start">
+          <div class="field">
+            <label>Tipo de margen</label>
+            <div class="radio-group">
+              <label class="radio-opt active" id="ro-markup"><input type="radio" name="tipo" value="markup" checked
+                  onchange="setRadio('markup')">
+                <div class="rdot"></div>Sobre Costo (Mark-up)
+              </label>
+              <label class="radio-opt" id="ro-margen"><input type="radio" name="tipo" value="margen"
+                  onchange="setRadio('margen')">
+                <div class="rdot"></div>Sobre Precio (Margen Bruto)
+              </label>
+            </div>
+          </div>
+          <div class="field">
+            <label>Margen (%)</label>
+            <input type="number" id="q-margen" value="100" min="0" max="500" step="5" />
+          </div>
+          <div class="field">
+            <label>Tasa de fallos (%)</label>
+            <div class="srow"><input type="range" id="q-falla" value="10" min="0" max="50"
+                oninput="sv('q-falla','q-falla-v')" /><span class="sval" id="q-falla-v">10%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:12px">
+        <button class="btn btn-primary" onclick="calcular()" style="font-size:.9rem;padding:12px 28px">🚀 Calcular
+          Cotización</button>
+      </div>
+
+      <!-- CAD SECTION -->
+      <div class="card">
+        <button class="cad-toggle" onclick="toggleCad()">
+          <span id="cad-arrow">▶</span> 📍 Incluir Módulo de Diseño CAD / Ingeniería <span class="badge badge-green"
+            style="margin-left:4px">Opcional</span>
+        </button>
+        <div class="cad-body" id="cad-body">
+          <div class="form-grid">
+            <div class="field"><label>Tiempo de diseño (horas)</label><input type="number" id="q-tcad" value="0" min="0"
+                step="0.5" /></div>
+            <div class="field">
+              <label>Tarifa hora CAD / Ingeniería ($)</label>
+              <select id="q-rate-cad-preset" onchange="applyRatePreset()">
+                <option value="">Personalizado...</option>
+                <option value="10000">Jr. CAD Operator — $10.000/h</option>
+                <option value="18000">Sr. CAD Designer — $18.000/h</option>
+                <option value="30000">Ingeniero Sr. — $30.000/h</option>
+                <option value="45000">Ing. SolidWorks / Fusion 360 — $45.000/h</option>
+              </select>
+            </div>
+            <div class="field"><label>Tarifa final ($/h)</label><input type="number" id="q-rate-cad" value="0" min="0"
+                step="500" /></div>
+          </div>
+          <div class="infobox" style="margin-top:10px">💬 El costo de diseño CAD se suma al costo de producción y
+            aparece <strong>separado y visible</strong> en el detalle financiero, mostrándole al cliente el valor
+            profesional de tu trabajo.
+          </div>
+        </div>
+      </div>
+
+      <!-- RESULTS -->
+      <div id="results" style="display:none;flex-direction:column;gap:22px">
+        <div class="metric-row" id="res-metrics"></div>
+        <div class="two-col">
+          <div class="card">
+            <h3>📊 Distribución de Costos</h3>
+            <div class="chart-wrap"><canvas id="pieChart"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>💰 Detalle Financiero</h3>
+            <div id="res-detail"></div>
+          </div>
+        </div>
+        <div>
+          <div class="sec-title">📈 Escenarios de Márgenes</div>
+          <div style="margin-top:12px" class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Margen</th>
+                  <th>Venta Directa</th>
+                  <th>Venta M.Libre</th>
+                  <th>Cargo Fijo ML</th>
+                  <th>Comisiones+IIBB</th>
+                  <th>Neto ML</th>
+                  <th>Ganancia Pura</th>
+                </tr>
+              </thead>
+              <tbody id="res-escenarios"></tbody>
+            </table>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap">
+          <button class="btn btn-green" onclick="aprobarCotizacion()">✅ Aprobar y Descontar Inventario + Crear
+            Orden</button>
+          <button class="btn btn-outline" onclick="exportarPDF()">📄 Exportar PDF al Cliente</button>
+          <button class="btn btn-outline" onclick="exportarPDF(true)">📄 Exportar PDF Vendedor</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ IMPRESORAS ══════════════════════════════════════════════════════ -->
+    <div class="page" id="page-printers">
+      <div class="pg-header">
+        <div>
+          <h2>🖨️ Mis Impresoras</h2>
+          <p>Administrá tu flota de equipos</p>
+        </div>
+        <button class="btn btn-primary" onclick="openPrinterModal()">+ Agregar</button>
+      </div>
+      <div id="p-alert"></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Nombre / Modelo</th>
+              <th>Consumo (W)</th>
+              <th>Costo Compra</th>
+              <th>Vida Útil (h)</th>
+              <th>Mant. (%)</th>
+              <th>Costo/Hora</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="printers-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ INVENTARIO ══════════════════════════════════════════════════════ -->
+    <div class="page" id="page-filaments">
+      <div class="pg-header">
+        <div>
+          <h2>🎨 Inventario de Filamentos</h2>
+          <p>Gestión de bobinas y resinas</p>
+        </div>
+        <button class="btn btn-primary" onclick="openFilamentModal()">+ Agregar</button>
+      </div>
+      <div id="f-alert"></div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Material</th>
+              <th>Marca</th>
+              <th>Color</th>
+              <th>$/kg</th>
+              <th>Restante (g)</th>
+              <th>Stock</th>
+              <th>Notas</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody id="filaments-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ CONFIG ═════════════════════════════════════════════════════════ -->
+    <div class="page" id="page-config">
+      <div class="pg-header">
+        <div>
+          <h2>⚙️ Configuración Global</h2>
+          <p>Valores predeterminados para todos los cálculos</p>
+        </div>
+        <button class="btn btn-primary" onclick="saveConfig()">💾 Guardar Cambios</button>
+      </div>
+      <div id="cfg-alert"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px">
+        <div class="cfg-group">
+          <h4>🏢 Impuestos</h4>
+          <div class="form-grid">
+            <div class="field">
+              <label>Categoría Monotributo</label>
+              <select id="cfg-mono">
+                <option value="0">Exento / Otro — $0</option>
+                <option value="42386">A — $42.386/mes</option>
+                <option value="48250">B — $48.250/mes</option>
+                <option value="55227">C — $55.227/mes</option>
+                <option value="70661">D — $70.661/mes</option>
+              </select>
+            </div>
+            <div class="field"><label>Horas mensuales en taller</label><input type="number" id="cfg-horas" value="150"
+                min="1" /></div>
+          </div>
+        </div>
+        <div class="cfg-group">
+          <h4>⚡ Energía y Mano de Obra</h4>
+          <div class="form-grid">
+            <div class="field"><label>Costo kWh ($)</label><input type="number" id="cfg-kwh" value="102.48" step="5" />
+            </div>
+            <div class="field"><label>Tarifa hora técnica ($)</label><input type="number" id="cfg-shora" value="7000"
+                step="500" /></div>
+          </div>
+        </div>
+        <div class="cfg-group">
+          <h4>🛒 Mercado Libre</h4>
+          <div class="form-grid">
+            <div class="field"><label>Comisión ML (%)</label>
+              <div class="srow"><input type="range" id="cfg-mlc" min="0" max="40" step="0.1" value="13.5"
+                  oninput="sv('cfg-mlc','cfg-mlc-v',1)" /><span class="sval" id="cfg-mlc-v">13.5%</span></div>
+            </div>
+            <div class="field"><label>Retención IIBB (%)</label>
+              <div class="srow"><input type="range" id="cfg-iibb" min="0" max="10" step="0.1" value="3"
+                  oninput="sv('cfg-iibb','cfg-iibb-v',1)" /><span class="sval" id="cfg-iibb-v">3.0%</span></div>
+            </div>
+          </div>
+        </div>
+        <div class="cfg-group">
+          <h4>📦 Logística</h4>
+          <div class="form-grid">
+            <div class="field"><label>Embalaje / Logística ($)</label><input type="number" id="cfg-pack" value="1200"
+                step="100" /></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ╒═══ KANBAN ══════════════════════════════════════════ -->
+    <div class="page" id="page-kanban">
+      <div class="pg-header">
+        <div>
+          <h2>📋 Órdenes de Trabajo</h2>
+          <p>Arrastrá las tarjetas para actualizar el estado</p>
+        </div>
+        <button class="btn btn-primary" onclick="openOrderModal()">+ Nueva Orden</button>
+      </div>
+      <div id="k-alert"></div>
+      <div class="kanban-board">
+        <div class="kanban-col col-pendiente" id="kcol-pendiente" ondragover="kanbanDragover(event)"
+          ondragleave="kanbanDragleave(event)" ondrop="dropCard(event,'pendiente')">
+          <div class="kanban-col-header">
+            <h4>⏳ Pendiente</h4><span class="col-count" id="cnt-pendiente">0</span>
+          </div>
+          <div class="kcards" id="cards-pendiente"></div>
+        </div>
+        <div class="kanban-col col-impresion" id="kcol-impresion" ondragover="kanbanDragover(event)"
+          ondragleave="kanbanDragleave(event)" ondrop="dropCard(event,'impresion')">
+          <div class="kanban-col-header">
+            <h4>🖼️ En Impresión</h4><span class="col-count" id="cnt-impresion">0</span>
+          </div>
+          <div class="kcards" id="cards-impresion"></div>
+        </div>
+        <div class="kanban-col col-postprocesado" id="kcol-postprocesado" ondragover="kanbanDragover(event)"
+          ondragleave="kanbanDragleave(event)" ondrop="dropCard(event,'postprocesado')">
+          <div class="kanban-col-header">
+            <h4>✨ Postprocesado</h4><span class="col-count" id="cnt-postprocesado">0</span>
+          </div>
+          <div class="kcards" id="cards-postprocesado"></div>
+        </div>
+        <div class="kanban-col col-listo" id="kcol-listo" ondragover="kanbanDragover(event)"
+          ondragleave="kanbanDragleave(event)" ondrop="dropCard(event,'listo')">
+          <div class="kanban-col-header">
+            <h4>✅ Listo para Entregar</h4><span class="col-count" id="cnt-listo">0</span>
+          </div>
+          <div class="kcards" id="cards-listo"></div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- #app -->
+
+  <!-- ╒═══ KANBAN ══════════════════════════════════════════ -->
+  <template id="kanban-page-tmpl">
+  </template>
+
+  <!-- ═══ MODALES ════════════════════════════════════════════════════════ -->
+  <div class="overlay" id="modal-printer" onclick="closeOnBack(event,'modal-printer')">
+    <div class="modal">
+      <h3 id="mp-title">🖨️ Agregar Impresora</h3>
+      <input type="hidden" id="mp-id" />
+      <div class="form-grid">
+        <div class="field" style="grid-column:1/-1"><label>Nombre / Modelo</label><input type="text" id="mp-name"
+            placeholder="Ej: Bambu Lab A1 Mini" /></div>
+        <div class="field"><label>Consumo (Watts)</label><input type="number" id="mp-watts" value="150" /></div>
+        <div class="field"><label>Costo de compra ($)</label><input type="number" id="mp-cost" value="850000"
+            step="1000" /></div>
+        <div class="field"><label>Vida útil (horas)</label><input type="number" id="mp-hours" value="10000"
+            step="500" /></div>
+        <div class="field"><label>Mantenimiento (% anual)</label><input type="number" id="mp-maint" value="5"
+            step="0.5" /></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('modal-printer')">Cancelar</button>
+        <button class="btn btn-primary" onclick="savePrinter()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="modal-filament" onclick="closeOnBack(event,'modal-filament')">
+    <div class="modal">
+      <h3 id="mf-title">🎨 Agregar Filamento</h3>
+      <input type="hidden" id="mf-id" />
+      <div class="form-grid">
+        <div class="field"><label>Material</label>
+          <select id="mf-material">
+            <option>PLA+</option>
+            <option>PLA Premium</option>
+            <option>PETG</option>
+            <option>ABS</option>
+            <option>TPU 95A</option>
+            <option>Resina ABS-Like</option>
+            <option>Resina Water-Wash</option>
+            <option>Nylon</option>
+            <option>Otro</option>
+          </select>
+        </div>
+        <div class="field"><label>Marca</label><input type="text" id="mf-brand" placeholder="GST, Elegoo, etc." /></div>
+        <div class="field"><label>Color</label><input type="text" id="mf-color" placeholder="Blanco, Negro, Gris..." />
+        </div>
+        <div class="field"><label>Peso total bobina (g)</label><input type="number" id="mf-total" value="1000"
+            step="100" /></div>
+        <div class="field"><label>Peso restante (g)</label><input type="number" id="mf-remaining" value="1000"
+            step="10" /></div>
+        <div class="field"><label>Precio por kg ($)</label><input type="number" id="mf-price" value="18000"
+            step="500" /></div>
+        <div class="field" style="grid-column:1/-1"><label>Notas</label><input type="text" id="mf-notes"
+            placeholder="Aplicación, condición, etc." /></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('modal-filament')">Cancelar</button>
+        <button class="btn btn-primary" onclick="saveFilament()">💾 Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="modal-confirm" onclick="closeOnBack(event,'modal-confirm')">
+    <div class="modal" style="max-width:420px">
+      <h3 id="mc-title">⚠️ Confirmar</h3>
+      <p class="confirm-body" id="mc-body"></p>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('modal-confirm')">Cancelar</button>
+        <button class="btn btn-primary" id="mc-ok">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAINTENANCE MODAL -->
+  <div class="overlay" id="modal-maint" onclick="closeOnBack(event,'modal-maint')">
+    <div class="modal" style="max-width:600px">
+      <h3 id="mm-title">📔 Bitácora Técnica</h3>
+      <div id="mm-log"></div>
+      <hr class="divider" style="margin:14px 0" />
+      <h4 style="font-size:.82rem;font-weight:700;color:var(--t2);margin-bottom:10px">+ Agregar Entrada</h4>
+      <input type="hidden" id="mm-printer-id" />
+      <div class="form-grid">
+        <div class="field"><label>Fecha</label><input type="date" id="mm-date" /></div>
+        <div class="field">
+          <label>Tipo</label>
+          <select id="mm-type">
+            <option value="mantenimiento">Mantenimiento</option>
+            <option value="limpieza">Limpieza</option>
+            <option value="reparacion">Reparación</option>
+            <option value="calibracion">Calibración</option>
+            <option value="recambio">Recambio de pieza</option>
+            <option value="nota">Nota general</option>
+          </select>
+        </div>
+        <div class="field"><label>Horas en impresora (opcional)</label><input type="number" id="mm-hours" value="0"
+            min="0" step="10" /></div>
+        <div class="field" style="grid-column:1/-1"><label>Descripción</label><input type="text" id="mm-desc"
+            placeholder="Ej: Cambio de termistor, lubricación eje Z..." /></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('modal-maint')">Cerrar</button>
+        <button class="btn btn-primary" onclick="saveMaintEntry()">+ Agregar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ORDER MODAL -->
+  <div class="overlay" id="modal-order" onclick="closeOnBack(event,'modal-order')">
+    <div class="modal" style="max-width:480px">
+      <h3>📋 Nueva Orden de Trabajo</h3>
+      <div class="form-grid">
+        <div class="field"><label>Cliente</label><input type="text" id="mo-client" placeholder="Nombre del cliente" />
+        </div>
+        <div class="field"><label>Impresora</label><input type="text" id="mo-printer"
+            placeholder="Ej: Bambu Lab A1 Mini" /></div>
+        <div class="field"><label>Material</label><input type="text" id="mo-material" placeholder="PLA+, PETG..." />
+        </div>
+        <div class="field"><label>Color</label><input type="text" id="mo-color" placeholder="Blanco, Negro..." /></div>
+        <div class="field"><label>Peso (g)</label><input type="number" id="mo-weight" value="0" min="0" /></div>
+        <div class="field"><label>Precio Venta Directa ($)</label><input type="number" id="mo-price" value="0"
+            min="0" /></div>
+        <div class="field" style="grid-column:1/-1"><label>Notas</label><input type="text" id="mo-notes"
+            placeholder="Descripción del trabajo..." /></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" onclick="closeModal('modal-order')">Cancelar</button>
+        <button class="btn btn-primary" onclick="saveOrder()">Crear Orden</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ─── STATE ───────────────────────────────────────────────────────────────────
+    const S = { printers: [], filaments: [], config: {}, quote: null, tipoMargen: 'markup', orders: [], cad_open: false };
+    let pieChart = null;
+    const COLORS = ['#6c63ff', '#38bdf8', '#fbbf24', '#22d3a0', '#f87171', '#a78bfa', '#f472b6', '#cbd5e1'];
+    const CLABELS = ['Material', 'Energía', 'Mano de Obra', 'Amortización', 'Monotributo', 'Embalaje', 'CAD/Diseño', 'Extras'];
+
+    // ─── UTILS ───────────────────────────────────────────────────────────────────
+    const $ = id => document.getElementById(id);
+    const fmt = n => (n == null || !isFinite(n)) ? '—' : n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const fmtMoney = n => n == null ? '—' : `$${fmt(n)}`;
+    async function api(path, opts = {}) {
+      const r = await fetch(path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      if (!r.ok) { const e = await r.json().catch(() => ({ detail: 'Error' })); throw new Error(e.detail || 'Error'); }
+      return r.json();
+    }
+    function showAlert(elId, msg, ok = false) {
+      const el = $(elId); if (!el) return;
+      el.innerHTML = msg ? `<div class="alert${ok ? '' : ' alert-err'}">${msg}</div>` : '';
+    }
+    function sv(rangeId, valId, dec = 0) {
+      $(valId).textContent = parseFloat($(rangeId).value).toFixed(dec) + '%';
+    }
+    function setRadio(v) {
+      S.tipoMargen = v;
+      $('ro-markup').classList.toggle('active', v === 'markup');
+      $('ro-margen').classList.toggle('active', v === 'margen');
+    }
+    function closeModal(id) { $(id).classList.remove('open'); }
+    function openModal(id) { $(id).classList.add('open'); }
+    function closeOnBack(e, id) { if (e.target.id === id) closeModal(id); }
+
+    // ─── NAVIGATION ──────────────────────────────────────────────────────────────
+    function showPage(name) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      $(`page-${name}`).classList.add('active');
+      $(`nb-${name}`).classList.add('active');
+      if (name === 'printers') renderPrinters();
+      if (name === 'filaments') renderFilaments();
+      if (name === 'config') renderConfig();
+      if (name === 'cotizador') loadDropdowns();
+    }
+
+    // ─── LOAD ─────────────────────────────────────────────────────────────────────
+    async function loadAll() {
+      [S.printers, S.filaments, S.config] = await Promise.all([
+        api('/api/printers'), api('/api/filaments'), api('/api/config')
+      ]);
+      loadDropdowns();
+    }
+
+    function loadDropdowns() {
+      const ps = $('q-printer'); ps.innerHTML = '';
+      S.printers.forEach(p => ps.insertAdjacentHTML('beforeend', `<option value="${p.id}">${p.name} (${p.watts}W)</option>`));
+      const fs = $('q-filament'); fs.innerHTML = '';
+      S.filaments.forEach(f => fs.insertAdjacentHTML('beforeend',
+        `<option value="${f.id}">${f.material} · ${f.color} — ${f.weight_remaining}g (${f.brand})</option>`));
+      // Populate config defaults into cotizador fields
+      if (S.config.falla_pct) { $('q-falla').value = S.config.falla_pct; sv('q-falla', 'q-falla-v'); }
+      if (S.config.margen_base_pct) { $('q-margen').value = S.config.margen_base_pct; }
+      if (S.config.tipo_margen) { setRadio(S.config.tipo_margen); }
+    }
+
+    // ─── COTIZADOR ───────────────────────────────────────────────────────────────
+    async function calcular() {
+      showAlert('q-alert', '');
+      const pid = parseInt($('q-printer').value);
+      const fid = parseInt($('q-filament').value);
+      if (!pid || !fid) { showAlert('q-alert', 'Seleccioná una impresora y un filamento.'); return; }
+      const body = {
+        client_name: $('q-client').value || '',
+        printer_id: pid, filament_id: fid,
+        w_modelo: +$('q-wm').value || 0,
+        w_soporte: +$('q-ws').value || 0,
+        t_h: +$('q-th').value || 0,
+        t_setup: +$('q-tsetup').value || 0,
+        t_post: +$('q-tpost').value || 0,
+        costo_extra: +$('q-cextra').value || 0,
+        items_extra: extraItems.filter(i => i.name.trim() !== ''),
+        phi_pct: +$('q-phi').value || 0,
+        falla_pct: +$('q-falla').value || 0,
+        margen_base_pct: +$('q-margen').value || 0,
+        tipo_margen: S.tipoMargen,
+      };
+      try {
+        S.quote = await api('/api/quote', { method: 'POST', body: JSON.stringify(body) });
+        renderResults(S.quote);
+        $('results').style.display = 'flex';
+        $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (e) { showAlert('q-alert', `❌ ${e.message}`); }
+    }
+
+    function renderResults(q) {
+      // METRICS
+      $('res-metrics').innerHTML = `
+    <div class="metric"><div class="mlabel">📉 Costo Real (con riesgo)</div><div class="mval">${fmtMoney(q.c_riesgo)}</div><div class="msub">Incluye contingencia por fallos</div></div>
+    <div class="metric"><div class="mlabel">💸 Venta Directa</div><div class="mval">${q.precio_directo ? fmtMoney(q.precio_directo) : 'Error margen'}</div><div class="msub">Ganancia: <strong>${fmtMoney(q.ganancia_directa)}</strong></div></div>
+    <div class="metric"><div class="mlabel">🛒 Mercado Libre</div><div class="mval">${q.precio_ml ? fmtMoney(q.precio_ml) : 'Comisión excedida'}</div><div class="msub">Ganancia: <strong>${fmtMoney(q.ganancia_ml)}</strong></div></div>`;
+      // CHART
+      const cost_vals = [q.costs.c_mat, q.costs.c_elec, q.costs.c_mano_obra, q.costs.c_dep, q.costs.c_monotributo, q.costs.c_pack, q.costs.c_cad, q.costs.c_extra];
+      if (pieChart) pieChart.destroy();
+      pieChart = new Chart($('pieChart').getContext('2d'), {
+        type: 'doughnut',
+        data: { labels: CLABELS, datasets: [{ data: cost_vals, backgroundColor: COLORS, borderColor: '#1e2338', borderWidth: 3, hoverOffset: 8 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: {
+            legend: { position: 'bottom', labels: { color: '#94a3b8', font: { family: 'Inter', size: 11, weight: '600' }, padding: 12, usePointStyle: true, pointStyleWidth: 8 } },
+            tooltip: { callbacks: { label: c => ` ${c.label}: $${fmt(c.raw)}` }, backgroundColor: '#1e2338', borderColor: '#2e3555', borderWidth: 1, bodyFont: { family: 'Inter' } }
+          }
+        }
+      });
+      // DETAIL
+      const dnames = ['Material (incl. soportes)', 'Energía', 'Mano de Obra', 'Amortización', 'Monotributo', 'Embalaje', 'Diseño CAD', 'Extras'];
+      const dkeys = ['c_mat', 'c_elec', 'c_mano_obra', 'c_dep', 'c_monotributo', 'c_pack', 'c_cad', 'c_extra'];
+      let det = '';
+      dkeys.forEach((k, i) => { det += `<div class="drow"><span class="dl"><span class="dot" style="background:${COLORS[i]}"></span>${dnames[i]}</span><span class="dv">${fmtMoney(q.costs[k])}</span></div>`; });
+      const contingencia = q.c_riesgo - q.c_base;
+      const cph = q.inputs.t_h > 0 ? q.c_riesgo / q.inputs.t_h : 0;
+      det += `<div class="sum-row"><span class="sl">Subtotal Base</span><span>${fmtMoney(q.c_base)}</span></div>
+        <div class="sum-row"><span class="sl">Contingencia (${q.inputs.falla_pct}%)</span><span>${fmtMoney(contingencia)}</span></div>
+        <div class="sum-row hi"><span class="sl">Costo Real Operacional</span><span class="sv">${fmtMoney(q.c_riesgo)}</span></div>
+        <div class="infobox">💡 Costo por hora de impresión efectiva: <strong>${fmtMoney(cph)}</strong></div>`;
+      $('res-detail').innerHTML = det;
+      // ESCENARIOS
+      $('res-escenarios').innerHTML = q.escenarios.map(e => `<tr>
+    <td class="td-acc">${e.margen_pct}</td>
+    <td>${fmtMoney(e.precio_directo)}</td>
+    <td>${fmtMoney(e.precio_ml)}</td>
+    <td>$${fmt(e.cargo_fijo_ml)}</td>
+    <td>${fmtMoney(e.comisiones_ml)}</td>
+    <td>${fmtMoney(e.liquido_ml)}</td>
+    <td class="${e.ganancia > 0 ? 'td-g' : 'td-r'}">${fmtMoney(e.ganancia)}</td>
+  </tr>`).join('');
+    }
+
+    async function aprobarCotizacion() {
+      if (!S.quote) { alert('Calculá primero una cotización.'); return; }
+      const w = (S.quote.inputs.w_modelo || 0) + (S.quote.inputs.w_soporte || 0);
+      const fn = S.quote.filament;
+      $('mc-title').textContent = '✅ Aprobar Cotización';
+      $('mc-body').innerHTML = `¿Confirmás la aprobación? Se descontarán <strong>${w}g</strong> de la bobina <strong>${fn.material} ${fn.color} (${fn.brand})</strong>, que tiene actualmente <strong>${fn.weight_remaining}g</strong>.`;
+      $('mc-ok').onclick = async () => {
+        try {
+          await api('/api/quote/approve', { method: 'POST', body: JSON.stringify({ quote_id: S.quote.quote_id, filament_id: fn.id, weight_to_deduct: w }) });
+          closeModal('modal-confirm');
+          showAlert('q-alert', '✅ Cotización aprobada e inventario actualizado.', true);
+          S.filaments = await api('/api/filaments');
+          loadDropdowns();
+        } catch (e) { closeModal('modal-confirm'); showAlert('q-alert', `❌ ${e.message}`); }
+      };
+      openModal('modal-confirm');
+    }
+
+    async function exportarPDF(isSeller = false) {
+      if (!S.quote) { alert('Calculá primero una cotización.'); return; }
+      const q = S.quote, f = q.filament, p = q.printer;
+      const body = {
+        quote_id: q.quote_id,
+        client_name: $('q-client').value || 'Cliente',
+        printer_name: p.name,
+        material: f.material,
+        brand: f.brand,
+        color: f.color,
+        w_modelo: q.inputs.w_modelo || 0,
+        precio_directo: q.precio_directo || 0,
+        precio_ml: q.precio_ml || 0,
+        is_seller: isSeller,
+        c_base: q.c_base || 0,
+        c_riesgo: q.c_riesgo || 0,
+        ganancia_directa: q.ganancia_directa || 0,
+        ganancia_ml: q.ganancia_ml || 0,
+        items_extra: q.inputs.items_extra || []
+      };
+      try {
+        const r = await fetch('/api/quote/pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (!r.ok) throw new Error('Error generando PDF');
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `presupuesto_${body.client_name}.pdf`; a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) { showAlert('q-alert', `❌ ${e.message}`); }
+    }
+
+    // ─── EXTRAS DYNAMIC LIST ─────────────────────────────────────────────────────
+    let extraItems = [];
+    function addExtraItem() {
+      extraItems.push({name: '', qty: 1, price: 0});
+      renderExtraItems();
+    }
+    function removeExtraItem(idx) {
+      extraItems.splice(idx, 1);
+      renderExtraItems();
+    }
+    function updateExtraItem(idx, field, val) {
+      extraItems[idx][field] = val;
+    }
+    function renderExtraItems() {
+      const container = $('extra-items-list');
+      if(extraItems.length === 0) { container.innerHTML = '<span style="color:var(--t3);font-size:0.8rem;font-style:italic">No hay ítems extra (llaveros, cajas, etc.)</span>'; return; }
+      container.innerHTML = extraItems.map((item, i) => `
+        <div style="display:flex;gap:8px;align-items:flex-end;">
+          <div class="field" style="flex:2"><label style="font-size:0.6rem">Ítem / Accesorio</label><input type="text" placeholder="Ej: Argollas" value="${item.name}" onchange="updateExtraItem(${i}, 'name', this.value)" /></div>
+          <div class="field" style="flex:1"><label style="font-size:0.6rem">Cant</label><input type="number" placeholder="Cant" value="${item.qty}" min="1" onchange="updateExtraItem(${i}, 'qty', +this.value)" /></div>
+          <div class="field" style="flex:1"><label style="font-size:0.6rem">$/Unidad</label><input type="number" placeholder="$" value="${item.price}" min="0" onchange="updateExtraItem(${i}, 'price', +this.value)" /></div>
+          <button class="btn btn-danger btn-sm" style="padding:10px 12px; height:36px; border-radius:8px" onclick="removeExtraItem(${i})">✕</button>
+        </div>
+      `).join('');
+    }
+    // Initialize empty on load
+    window.addEventListener('DOMContentLoaded', () => { setTimeout(renderExtraItems, 100); });
+
+    // ─── PRINTERS ────────────────────────────────────────────────────────────────
+    function renderPrinters() {
+      const cph = p => { const d = (p.cost_purchase * (1 + p.maintenance_pct / 100)) / Math.max(1, p.useful_hours); return d; };
+      $('printers-body').innerHTML = S.printers.length
+        ? S.printers.map(p => `<tr>
+        <td class="td-acc">${p.name}</td>
+        <td>${p.watts}W</td>
+        <td>$${fmt(p.cost_purchase)}</td>
+        <td>${p.useful_hours.toLocaleString('es-AR')}</td>
+        <td>${p.maintenance_pct}%</td>
+        <td>$${fmt(cph(p))}/h</td>
+        <td style="display:flex;gap:8px">
+          <button class="btn btn-sm btn-outline" onclick="openPrinterModal(${p.id})">✏️ Editar</button>
+          <button class="btn btn-sm btn-danger" onclick="deletePrinter(${p.id},'${p.name}')">🗑️</button>
+        </td>
+      </tr>`).join('')
+        : '<tr><td colspan="7" style="text-align:center;color:var(--t3);padding:24px">No hay impresoras. ¡Agregá una!</td></tr>';
+    }
+
+    function openPrinterModal(id = null) {
+      $('mp-id').value = ''; $('mp-name').value = ''; $('mp-watts').value = 150;
+      $('mp-cost').value = 850000; $('mp-hours').value = 10000; $('mp-maint').value = 5;
+      $('mp-title').textContent = '🖨️ Agregar Impresora';
+      if (id) {
+        const p = S.printers.find(x => x.id === id); if (!p) return;
+        $('mp-id').value = p.id; $('mp-name').value = p.name; $('mp-watts').value = p.watts;
+        $('mp-cost').value = p.cost_purchase; $('mp-hours').value = p.useful_hours; $('mp-maint').value = p.maintenance_pct;
+        $('mp-title').textContent = '✏️ Editar Impresora';
+      }
+      openModal('modal-printer');
+    }
+
+    async function savePrinter() {
+      const body = { name: $('mp-name').value.trim(), watts: +$('mp-watts').value, cost_purchase: +$('mp-cost').value, useful_hours: +$('mp-hours').value, maintenance_pct: +$('mp-maint').value };
+      if (!body.name) { alert('Ingresá el nombre.'); return; }
+      try {
+        const id = $('mp-id').value;
+        if (id) await api(`/api/printers/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+        else await api('/api/printers', { method: 'POST', body: JSON.stringify(body) });
+        S.printers = await api('/api/printers');
+        closeModal('modal-printer'); renderPrinters();
+        showAlert('p-alert', '✅ Impresora guardada correctamente.', true);
+      } catch (e) { showAlert('p-alert', `❌ ${e.message}`); }
+    }
+
+    function deletePrinter(id, name) {
+      $('mc-title').textContent = '🗑️ Eliminar Impresora';
+      $('mc-body').innerHTML = `¿Eliminás <strong>${name}</strong>? Esta acción no se puede deshacer.`;
+      $('mc-ok').onclick = async () => { await api(`/api/printers/${id}`, { method: 'DELETE' }); S.printers = await api('/api/printers'); closeModal('modal-confirm'); renderPrinters(); showAlert('p-alert', 'Impresora eliminada.', true); };
+      openModal('modal-confirm');
+    }
+
+    // ─── FILAMENTS ───────────────────────────────────────────────────────────────
+    function stockBadge(rem, total) {
+      const pct = total > 0 ? Math.round(rem / total * 100) : 0;
+      const cls = pct > 50 ? 'badge-green' : pct > 20 ? 'badge-yellow' : 'badge-red';
+      return `<div><span class="badge ${cls}">${pct}%</span><div class="stock-bar"><div class="stock-fill" style="width:${pct}%;background:${pct > 50 ? 'var(--green)' : pct > 20 ? 'var(--yellow)' : 'var(--red)'}"></div></div></div>`;
+    }
+
+    function renderFilaments() {
+      $('filaments-body').innerHTML = S.filaments.length
+        ? S.filaments.map(f => `<tr>
+        <td class="td-acc">${f.material}</td>
+        <td>${f.brand}</td>
+        <td>${f.color}</td>
+        <td>$${fmt(f.price_per_kg)}</td>
+        <td>${f.weight_remaining}g / ${f.weight_total}g</td>
+        <td>${stockBadge(f.weight_remaining, f.weight_total)}</td>
+        <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;color:var(--t3)">${f.notes || '—'}</td>
+        <td style="display:flex;gap:8px">
+          <button class="btn btn-sm btn-outline" onclick="openFilamentModal(${f.id})">✏️</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteFilament(${f.id},'${f.material} ${f.color}')">🗑️</button>
+        </td>
+      </tr>`).join('')
+        : '<tr><td colspan="8" style="text-align:center;color:var(--t3);padding:24px">No hay filamentos. ¡Agregá uno!</td></tr>';
+    }
+
+    function openFilamentModal(id = null) {
+      $('mf-id').value = ''; $('mf-brand').value = ''; $('mf-color').value = '';
+      $('mf-total').value = 1000; $('mf-remaining').value = 1000; $('mf-price').value = 18000; $('mf-notes').value = '';
+      $('mf-title').textContent = '🎨 Agregar Filamento';
+      $('mf-material').value = 'PLA+';
+      if (id) {
+        const f = S.filaments.find(x => x.id === id); if (!f) return;
+        $('mf-id').value = f.id; $('mf-material').value = f.material; $('mf-brand').value = f.brand;
+        $('mf-color').value = f.color; $('mf-total').value = f.weight_total; $('mf-remaining').value = f.weight_remaining;
+        $('mf-price').value = f.price_per_kg; $('mf-notes').value = f.notes;
+        $('mf-title').textContent = '✏️ Editar Filamento';
+      }
+      openModal('modal-filament');
+    }
+
+    async function saveFilament() {
+      const body = { material: $('mf-material').value, brand: $('mf-brand').value.trim(), color: $('mf-color').value.trim(), weight_total: +$('mf-total').value, weight_remaining: +$('mf-remaining').value, price_per_kg: +$('mf-price').value, notes: $('mf-notes').value.trim() };
+      try {
+        const id = $('mf-id').value;
+        if (id) await api(`/api/filaments/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+        else await api('/api/filaments', { method: 'POST', body: JSON.stringify(body) });
+        S.filaments = await api('/api/filaments');
+        closeModal('modal-filament'); renderFilaments();
+        showAlert('f-alert', '✅ Filamento guardado.', true);
+      } catch (e) { showAlert('f-alert', `❌ ${e.message}`); }
+    }
+
+    function deleteFilament(id, name) {
+      $('mc-title').textContent = '🗑️ Eliminar Filamento';
+      $('mc-body').innerHTML = `¿Eliminás <strong>${name}</strong>?`;
+      $('mc-ok').onclick = async () => { await api(`/api/filaments/${id}`, { method: 'DELETE' }); S.filaments = await api('/api/filaments'); closeModal('modal-confirm'); renderFilaments(); showAlert('f-alert', 'Filamento eliminado.', true); };
+      openModal('modal-confirm');
+    }
+
+    // ─── NAVIGATION ──────────────────────────────────────────────────────────
+    function showPage(name) {
+      document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      $(`page-${name}`).classList.add('active');
+      $(`nb-${name}`).classList.add('active');
+      if (name === 'printers') renderPrinters();
+      if (name === 'filaments') renderFilaments();
+      if (name === 'config') renderConfig();
+      if (name === 'kanban') loadKanban();
+      if (name === 'cotizador') loadDropdowns();
+    }
+
+    // ─── CAD ─────────────────────────────────────────────────────────────────
+    function toggleCad() {
+      S.cad_open = !S.cad_open;
+      $('cad-body').classList.toggle('open', S.cad_open);
+      $('cad-arrow').textContent = S.cad_open ? '▼' : '▶';
+      if (!S.cad_open) { $('q-tcad').value = 0; $('q-rate-cad').value = 0; }
+    }
+
+    function applyRatePreset() {
+      const v = $('q-rate-cad-preset').value;
+      if (v) $('q-rate-cad').value = v;
+    }
+
+    // ─── COTIZADOR ───────────────────────────────────────────────────────────
+    async function calcular() {
+      showAlert('q-alert', '');
+      const pid = parseInt($('q-printer').value);
+      const fid = parseInt($('q-filament').value);
+      if (!pid || !fid) { showAlert('q-alert', 'Seleccioná una impresora y un filamento.'); return; }
+      const body = {
+        client_name: $('q-client').value || '',
+        printer_id: pid, filament_id: fid,
+        w_modelo: +$('q-wm').value || 0,
+        w_soporte: +$('q-ws').value || 0,
+        t_h: +$('q-th').value || 0,
+        t_setup: +$('q-tsetup').value || 0,
+        t_post: +$('q-tpost').value || 0,
+        phi_pct: +$('q-phi').value || 0,
+        falla_pct: +$('q-falla').value || 0,
+        margen_base_pct: +$('q-margen').value || 0,
+        tipo_margen: S.tipoMargen,
+        t_cad: S.cad_open ? (+$('q-tcad').value || 0) : 0,
+        rate_cad: S.cad_open ? (+$('q-rate-cad').value || 0) : 0,
+      };
+      try {
+        S.quote = await api('/api/quote', { method: 'POST', body: JSON.stringify(body) });
+        renderResults(S.quote);
+        $('results').style.display = 'flex';
+        $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } catch (e) { showAlert('q-alert', `❌ ${e.message}`); }
+    }
+
+    function renderResults(q) {
+      $('res-metrics').innerHTML = `
+        <div class="metric"><div class="mlabel">📉 Costo Real (con riesgo)</div><div class="mval">${fmtMoney(q.c_riesgo)}</div><div class="msub">Incluye contingencia por fallos</div></div>
+        <div class="metric"><div class="mlabel">💸 Venta Directa</div><div class="mval">${q.precio_directo ? fmtMoney(q.precio_directo) : 'Error margen'}</div><div class="msub">${S.tipoMargen === 'markup' ? 'Mark-up aplicado' : 'Margen bruto'}</div></div>
+        <div class="metric"><div class="mlabel">🛒 Mercado Libre</div><div class="mval">${q.precio_ml ? fmtMoney(q.precio_ml) : 'Comisión excedida'}</div><div class="msub">Cargo fijo $${fmt(q.cf_ml)}</div></div>`;
+
+      const cost_vals = [q.costs.c_mat, q.costs.c_elec, q.costs.c_mano_obra, q.costs.c_dep, q.costs.c_monotributo, q.costs.c_pack];
+      const allColors = [...COLORS];
+      const allLabels = [...CLABELS];
+      if (q.costs.c_cad > 0) { cost_vals.push(q.costs.c_cad); allColors.push('#f472b6'); allLabels.push('Diseño CAD'); }
+
+      if (pieChart) pieChart.destroy();
+      pieChart = new Chart($('pieChart').getContext('2d'), {
+        type: 'doughnut',
+        data: { labels: allLabels, datasets: [{ data: cost_vals, backgroundColor: allColors, borderColor: '#1e2338', borderWidth: 3, hoverOffset: 8 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false, cutout: '55%', plugins: {
+            legend: { position: 'bottom', labels: { color: '#94a3b8', font: { family: 'Inter', size: 11, weight: '600' }, padding: 12, usePointStyle: true, pointStyleWidth: 8 } },
+            tooltip: { callbacks: { label: c => ` ${c.label}: $${fmt(c.raw)}` }, backgroundColor: '#1e2338', borderColor: '#2e3555', borderWidth: 1, bodyFont: { family: 'Inter' } }
+          }
+        }
+      });
+
+      const dnames = ['Material (incl. soportes)', 'Energía', 'Mano de Obra', 'Amortización', 'Monotributo', 'Embalaje'];
+      const dkeys = ['c_mat', 'c_elec', 'c_mano_obra', 'c_dep', 'c_monotributo', 'c_pack'];
+      let det = '';
+      dkeys.forEach((k, i) => { det += `<div class="drow"><span class="dl"><span class="dot" style="background:${COLORS[i]}"></span>${dnames[i]}</span><span class="dv">${fmtMoney(q.costs[k])}</span></div>`; });
+      if (q.costs.c_cad > 0) {
+        det += `<div class="drow" style="border-color:#f472b644"><span class="dl"><span class="dot" style="background:#f472b6"></span>🎨 Diseño CAD / Ingeniería</span><span class="dv" style="color:#f472b6">${fmtMoney(q.costs.c_cad)}</span></div>`;
+      }
+      const contingencia = q.c_riesgo - q.c_base;
+      const cph = q.inputs.t_h > 0 ? q.c_riesgo / q.inputs.t_h : 0;
+      det += `<div class="sum-row"><span class="sl">Subtotal Base</span><span>${fmtMoney(q.c_base)}</span></div>
+              <div class="sum-row"><span class="sl">Contingencia (${q.inputs.falla_pct}%)</span><span>${fmtMoney(contingencia)}</span></div>
+              <div class="sum-row hi"><span class="sl">Costo Real Operacional</span><span class="sv">${fmtMoney(q.c_riesgo)}</span></div>
+              <div class="infobox">💡 Costo por hora de impresión efectiva: <strong>${fmtMoney(cph)}</strong></div>`;
+      $('res-detail').innerHTML = det;
+
+      $('res-escenarios').innerHTML = q.escenarios.map(e => `<tr>
+        <td class="td-acc">${e.margen_pct}</td>
+        <td>${fmtMoney(e.precio_directo)}</td><td>${fmtMoney(e.precio_ml)}</td>
+        <td>$${fmt(e.cargo_fijo_ml)}</td><td>${fmtMoney(e.comisiones_ml)}</td>
+        <td>${fmtMoney(e.liquido_ml)}</td>
+        <td class="${e.ganancia > 0 ? 'td-g' : 'td-r'}">${fmtMoney(e.ganancia)}</td>
+      </tr>`).join('');
+    }
+
+    async function aprobarCotizacion() {
+      if (!S.quote) { alert('Calculá primero una cotización.'); return; }
+      const w = (S.quote.inputs.w_modelo || 0) + (S.quote.inputs.w_soporte || 0);
+      const fn = S.quote.filament;
+      $('mc-title').textContent = '✅ Aprobar Cotización';
+      $('mc-body').innerHTML = `¿Confirmás la aprobación? Se descontarán <strong>${w}g</strong> de la bobina <strong>${fn.material} ${fn.color} (${fn.brand})</strong> y se creará una orden de trabajo.`;
+      $('mc-ok').onclick = async () => {
+        try {
+          await api('/api/quote/approve', { method: 'POST', body: JSON.stringify({ quote_id: S.quote.quote_id, filament_id: fn.id, weight_to_deduct: w }) });
+          // Create work order automatically
+          const orderBody = {
+            quote_id: S.quote.quote_id,
+            client_name: $('q-client').value || S.quote.inputs.client_name || 'Sin especificar',
+            printer_name: S.quote.printer.name,
+            material: fn.material, color: fn.color,
+            weight: w, price_directo: S.quote.precio_directo || 0, price_ml: S.quote.precio_ml || 0,
+            notes: `Filamento: ${fn.brand} · ${fn.material} ${fn.color}`,
+          };
+          await api('/api/orders', { method: 'POST', body: JSON.stringify(orderBody) });
+          closeModal('modal-confirm');
+          showAlert('q-alert', '✅ Cotización aprobada, inventario actualizado y orden de trabajo creada.', true);
+          S.filaments = await api('/api/filaments');
+          loadDropdowns();
+        } catch (e) { closeModal('modal-confirm'); showAlert('q-alert', `❌ ${e.message}`); }
+      };
+      openModal('modal-confirm');
+    }
+
+    async function exportarPDF() {
+      if (!S.quote) { alert('Calculá primero una cotización.'); return; }
+      const q = S.quote, f = q.filament, p = q.printer;
+      const body = { quote_id: q.quote_id, client_name: $('q-client').value || 'Cliente', printer_name: p.name, material: f.material, brand: f.brand, color: f.color, w_modelo: q.inputs.w_modelo || 0, precio_directo: q.precio_directo || 0, precio_ml: q.precio_ml || 0 };
+      try {
+        const r = await fetch('/api/quote/pdf', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        if (!r.ok) throw new Error('Error generando PDF');
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `presupuesto_${body.client_name}.pdf`; a.click();
+        URL.revokeObjectURL(url);
+      } catch (e) { showAlert('q-alert', `❌ ${e.message}`); }
+    }
+
+    // ─── PRINTERS ────────────────────────────────────────────────────────────
+    function renderPrinters() {
+      const cph = p => (p.cost_purchase * (1 + p.maintenance_pct / 100)) / Math.max(1, p.useful_hours);
+      $('printers-body').innerHTML = S.printers.length
+        ? S.printers.map(p => `<tr>
+            <td class="td-acc">${p.name}</td>
+            <td>${p.watts}W</td>
+            <td>$${fmt(p.cost_purchase)}</td>
+            <td>${p.useful_hours.toLocaleString('es-AR')}</td>
+            <td>${p.maintenance_pct}%</td>
+            <td>$${fmt(cph(p))}/h</td>
+            <td style="display:flex;gap:6px">
+              <button class="btn btn-sm btn-outline" onclick="openMaintModal(${p.id},'${p.name.replace(/'/g, '&#39;')}')">📔 Bitácora</button>
+              <button class="btn btn-sm btn-outline" onclick="openPrinterModal(${p.id})">✏️</button>
+              <button class="btn btn-sm btn-danger" onclick="deletePrinter(${p.id},'${p.name.replace(/'/g, '&#39;')}')">🗑️</button>
+            </td>
+          </tr>`).join('')
+        : '<tr><td colspan="7" style="text-align:center;color:var(--t3);padding:24px">No hay impresoras. ¡Agregá una!</td></tr>';
+    }
+
+    function openPrinterModal(id = null) {
+      $('mp-id').value = ''; $('mp-name').value = ''; $('mp-watts').value = 150;
+      $('mp-cost').value = 850000; $('mp-hours').value = 10000; $('mp-maint').value = 5;
+      $('mp-title').textContent = '🖨️ Agregar Impresora';
+      if (id) {
+        const p = S.printers.find(x => x.id === id); if (!p) return;
+        $('mp-id').value = p.id; $('mp-name').value = p.name; $('mp-watts').value = p.watts;
+        $('mp-cost').value = p.cost_purchase; $('mp-hours').value = p.useful_hours; $('mp-maint').value = p.maintenance_pct;
+        $('mp-title').textContent = '✏️ Editar Impresora';
+      }
+      openModal('modal-printer');
+    }
+
+    async function savePrinter() {
+      const body = { name: $('mp-name').value.trim(), watts: +$('mp-watts').value, cost_purchase: +$('mp-cost').value, useful_hours: +$('mp-hours').value, maintenance_pct: +$('mp-maint').value };
+      if (!body.name) { alert('Ingresá el nombre.'); return; }
+      try {
+        const id = $('mp-id').value;
+        if (id) await api(`/api/printers/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+        else await api('/api/printers', { method: 'POST', body: JSON.stringify(body) });
+        S.printers = await api('/api/printers');
+        closeModal('modal-printer'); renderPrinters();
+        showAlert('p-alert', '✅ Impresora guardada correctamente.', true);
+      } catch (e) { showAlert('p-alert', `❌ ${e.message}`); }
+    }
+
+    function deletePrinter(id, name) {
+      $('mc-title').textContent = '🗑️ Eliminar Impresora';
+      $('mc-body').innerHTML = `¿Eliminás <strong>${name}</strong>? Esta acción no se puede deshacer.`;
+      $('mc-ok').onclick = async () => { await api(`/api/printers/${id}`, { method: 'DELETE' }); S.printers = await api('/api/printers'); closeModal('modal-confirm'); renderPrinters(); showAlert('p-alert', 'Impresora eliminada.', true); };
+      openModal('modal-confirm');
+    }
+
+    // ─── MAINTENANCE LOG ─────────────────────────────────────────────────────
+    const TYPE_BADGE = { mantenimiento: 'lb-mant', limpieza: 'lb-limp', reparacion: 'lb-rep', calibracion: 'lb-cal', recambio: 'lb-rep', nota: 'lb-mant' };
+    const TYPE_LABEL = { mantenimiento: 'Mantenimiento', limpieza: 'Limpieza', reparacion: 'Reparación', calibracion: 'Calibración', recambio: 'Recambio', nota: 'Nota' };
+
+    async function openMaintModal(printerId, printerName) {
+      $('mm-printer-id').value = printerId;
+      $('mm-title').textContent = `📔 Bitácora · ${printerName}`;
+      $('mm-date').value = new Date().toISOString().split('T')[0];
+      $('mm-desc').value = ''; $('mm-hours').value = 0;
+      const log = await api(`/api/printers/${printerId}/maintenance`);
+      renderMaintLog(log, printerId);
+      openModal('modal-maint');
+    }
+
+    function renderMaintLog(log, printerId) {
+      $('mm-log').innerHTML = log.length
+        ? log.map(e => `<div class="log-entry">
+            <span class="le-date">${e.date}</span>
+            <div class="le-body">
+              <div class="le-desc">${e.description}</div>
+              <div class="le-meta">
+                <span class="log-badge ${TYPE_BADGE[e.entry_type] || 'lb-mant'}">${TYPE_LABEL[e.entry_type] || e.entry_type}</span>
+                ${e.printer_hours > 0 ? `· ${e.printer_hours}h en impresora` : ''}
+              </div>
+            </div>
+            <button class="btn btn-sm btn-danger" onclick="deleteMaintEntry(${printerId},${e.id})">🗑️</button>
+          </div>`).join('')
+        : '<div style="color:var(--t3);font-size:.82rem;margin-bottom:10px">Sin entradas. Agregá la primera.</div>';
+    }
+
+    async function saveMaintEntry() {
+      const pid = $('mm-printer-id').value;
+      const body = { date: $('mm-date').value, description: $('mm-desc').value.trim(), printer_hours: +$('mm-hours').value, entry_type: $('mm-type').value };
+      if (!body.description) { alert('Ingresá una descripción.'); return; }
+      await api(`/api/printers/${pid}/maintenance`, { method: 'POST', body: JSON.stringify(body) });
+      const log = await api(`/api/printers/${pid}/maintenance`);
+      renderMaintLog(log, pid);
+      $('mm-desc').value = ''; $('mm-hours').value = 0;
+    }
+
+    async function deleteMaintEntry(printerId, logId) {
+      await api(`/api/printers/${printerId}/maintenance/${logId}`, { method: 'DELETE' });
+      const log = await api(`/api/printers/${printerId}/maintenance`);
+      renderMaintLog(log, printerId);
+    }
+
+    // ─── FILAMENTS ───────────────────────────────────────────────────────────
+    function renderFilaments() {
+      $('filaments-body').innerHTML = S.filaments.length
+        ? S.filaments.map(f => `<tr>
+            <td class="td-acc">${f.material}</td>
+            <td>${f.brand}</td>
+            <td>${f.color}</td>
+            <td>$${fmt(f.price_per_kg)}</td>
+            <td>${f.weight_remaining}g / ${f.weight_total}g</td>
+            <td>${stockBadge(f.weight_remaining, f.weight_total)}</td>
+            <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;color:var(--t3)">${f.notes || '—'}</td>
+            <td style="display:flex;gap:8px">
+              <button class="btn btn-sm btn-outline" onclick="openFilamentModal(${f.id})">✏️</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteFilament(${f.id},'${f.material} ${f.color}')">🗑️</button>
+            </td>
+          </tr>`).join('')
+        : '<tr><td colspan="8" style="text-align:center;color:var(--t3);padding:24px">No hay filamentos. ¡Agregá uno!</td></tr>';
+    }
+
+    function openFilamentModal(id = null) {
+      $('mf-id').value = ''; $('mf-brand').value = ''; $('mf-color').value = '';
+      $('mf-total').value = 1000; $('mf-remaining').value = 1000; $('mf-price').value = 18000; $('mf-notes').value = '';
+      $('mf-title').textContent = '🎨 Agregar Filamento';
+      $('mf-material').value = 'PLA+';
+      if (id) {
+        const f = S.filaments.find(x => x.id === id); if (!f) return;
+        $('mf-id').value = f.id; $('mf-material').value = f.material; $('mf-brand').value = f.brand;
+        $('mf-color').value = f.color; $('mf-total').value = f.weight_total; $('mf-remaining').value = f.weight_remaining;
+        $('mf-price').value = f.price_per_kg; $('mf-notes').value = f.notes;
+        $('mf-title').textContent = '✏️ Editar Filamento';
+      }
+      openModal('modal-filament');
+    }
+
+    async function saveFilament() {
+      const body = { material: $('mf-material').value, brand: $('mf-brand').value.trim(), color: $('mf-color').value.trim(), weight_total: +$('mf-total').value, weight_remaining: +$('mf-remaining').value, price_per_kg: +$('mf-price').value, notes: $('mf-notes').value.trim() };
+      try {
+        const id = $('mf-id').value;
+        if (id) await api(`/api/filaments/${id}`, { method: 'PUT', body: JSON.stringify(body) });
+        else await api('/api/filaments', { method: 'POST', body: JSON.stringify(body) });
+        S.filaments = await api('/api/filaments');
+        closeModal('modal-filament'); renderFilaments();
+        showAlert('f-alert', '✅ Filamento guardado.', true);
+      } catch (e) { showAlert('f-alert', `❌ ${e.message}`); }
+    }
+
+    function deleteFilament(id, name) {
+      $('mc-title').textContent = '🗑️ Eliminar Filamento';
+      $('mc-body').innerHTML = `¿Eliminás <strong>${name}</strong>?`;
+      $('mc-ok').onclick = async () => { await api(`/api/filaments/${id}`, { method: 'DELETE' }); S.filaments = await api('/api/filaments'); closeModal('modal-confirm'); renderFilaments(); showAlert('f-alert', 'Filamento eliminado.', true); };
+      openModal('modal-confirm');
+    }
+
+    // ─── CONFIG ──────────────────────────────────────────────────────────────
+    function renderConfig() {
+      const c = S.config;
+      if (c.monotributo_cuota) $('cfg-mono').value = c.monotributo_cuota;
+      if (c.horas_mensuales) $('cfg-horas').value = c.horas_mensuales;
+      if (c.p_kwh) $('cfg-kwh').value = c.p_kwh;
+      if (c.s_hora) $('cfg-shora').value = c.s_hora;
+      if (c.c_pack) $('cfg-pack').value = c.c_pack;
+      if (c.comision_ml_pct) { $('cfg-mlc').value = c.comision_ml_pct; sv('cfg-mlc', 'cfg-mlc-v', 1); }
+      if (c.iibb_pct) { $('cfg-iibb').value = c.iibb_pct; sv('cfg-iibb', 'cfg-iibb-v', 1); }
+    }
+
+    async function saveConfig() {
+      const body = { monotributo_cuota: $('cfg-mono').value, horas_mensuales: $('cfg-horas').value, p_kwh: $('cfg-kwh').value, s_hora: $('cfg-shora').value, c_pack: $('cfg-pack').value, comision_ml_pct: $('cfg-mlc').value, iibb_pct: $('cfg-iibb').value };
+      try {
+        S.config = await api('/api/config', { method: 'PUT', body: JSON.stringify(body) });
+        showAlert('cfg-alert', '✅ Configuración guardada correctamente.', true);
+      } catch (e) { showAlert('cfg-alert', `❌ ${e.message}`); }
+    }
+
+    // ─── KANBAN ──────────────────────────────────────────────────────────────
+    let dragId = null;
+
+    async function loadKanban() {
+      S.orders = await api('/api/orders');
+      renderKanban();
+    }
+
+    function renderKanban() {
+      const cols = ['pendiente', 'impresion', 'postprocesado', 'listo'];
+      cols.forEach(col => {
+        const cards = S.orders.filter(o => o.status === col);
+        $(`cnt-${col}`).textContent = cards.length;
+        $(`cards-${col}`).innerHTML = cards.map(o => `
+          <div class="k-card" draggable="true" id="kcard-${o.id}"
+               ondragstart="dragStart(event,${o.id})" ondragend="dragEnd(event)">
+            <div class="kc-client">${o.client_name || 'Sin cliente'}</div>
+            <div class="kc-meta">
+              🖨️ ${o.printer_name || '—'}<br>
+              🎨 ${o.material} ${o.color} · ${o.weight}g<br>
+              ${o.notes ? `📝 ${o.notes}` : ''}
+            </div>
+            <div class="kc-price">${fmtMoney(o.price_directo)}</div>
+            <div class="kc-actions">
+              <button class="btn btn-sm btn-danger" onclick="deleteOrder(${o.id})">🗑️</button>
+            </div>
+          </div>`).join('');
+      });
+    }
+
+    function dragStart(e, id) {
+      dragId = id;
+      setTimeout(() => { const el = $(`kcard-${id}`); if (el) el.classList.add('dragging'); }, 0);
+    }
+
+    function dragEnd(e) {
+      if (dragId) { const el = $(`kcard-${dragId}`); if (el) el.classList.remove('dragging'); }
+    }
+
+    function kanbanDragover(e) {
+      e.preventDefault();
+      e.currentTarget.classList.add('drag-over');
+    }
+
+    function kanbanDragleave(e) {
+      e.currentTarget.classList.remove('drag-over');
+    }
+
+    async function dropCard(e, newStatus) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('drag-over');
+      if (!dragId) return;
+      try {
+        await api(`/api/orders/${dragId}`, { method: 'PUT', body: JSON.stringify({ status: newStatus }) });
+        S.orders = await api('/api/orders');
+        renderKanban();
+      } catch (err) { showAlert('k-alert', `❌ ${err.message}`); }
+      dragId = null;
+    }
+
+    function openOrderModal() {
+      $('mo-client').value = ''; $('mo-printer').value = ''; $('mo-material').value = '';
+      $('mo-color').value = ''; $('mo-weight').value = 0; $('mo-price').value = 0; $('mo-notes').value = '';
+      openModal('modal-order');
+    }
+
+    async function saveOrder() {
+      const body = { client_name: $('mo-client').value.trim(), printer_name: $('mo-printer').value.trim(), material: $('mo-material').value.trim(), color: $('mo-color').value.trim(), weight: +$('mo-weight').value, price_directo: +$('mo-price').value, notes: $('mo-notes').value.trim() };
+      try {
+        await api('/api/orders', { method: 'POST', body: JSON.stringify(body) });
+        S.orders = await api('/api/orders');
+        closeModal('modal-order');
+        renderKanban();
+        showAlert('k-alert', '✅ Orden creada.', true);
+      } catch (e) { showAlert('k-alert', `❌ ${e.message}`); }
+    }
+
+    async function deleteOrder(id) {
+      $('mc-title').textContent = '🗑️ Eliminar Orden';
+      $('mc-body').innerHTML = '¿Eliminás esta orden de trabajo?';
+      $('mc-ok').onclick = async () => {
+        await api(`/api/orders/${id}`, { method: 'DELETE' });
+        S.orders = await api('/api/orders');
+        closeModal('modal-confirm');
+        renderKanban();
+      };
+      openModal('modal-confirm');
+    }
+
+    // ─── INIT ────────────────────────────────────────────────────────────────
+    loadAll();
+  </script>
+
+</body>
+
+</html>
