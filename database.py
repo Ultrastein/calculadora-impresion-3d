@@ -24,9 +24,15 @@ def init_db():
             watts REAL NOT NULL DEFAULT 150,
             cost_purchase REAL NOT NULL DEFAULT 0,
             useful_hours INTEGER NOT NULL DEFAULT 10000,
-            maintenance_pct REAL NOT NULL DEFAULT 5.0
+            maintenance_pct REAL NOT NULL DEFAULT 5.0,
+            grams_per_hour REAL NOT NULL DEFAULT 30
         )
     """)
+    # Migration: add grams_per_hour to existing DBs
+    try:
+        c.execute("ALTER TABLE printers ADD COLUMN grams_per_hour REAL NOT NULL DEFAULT 30")
+    except Exception:
+        pass
 
     c.execute("""
         CREATE TABLE IF NOT EXISTS filaments (
@@ -38,6 +44,18 @@ def init_db():
             weight_remaining REAL NOT NULL DEFAULT 1000,
             price_per_kg REAL NOT NULL DEFAULT 18000,
             notes TEXT DEFAULT ''
+        )
+    """)
+
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS clients (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            phone TEXT DEFAULT '',
+            email TEXT DEFAULT '',
+            address TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            created_at TEXT NOT NULL
         )
     """)
 
@@ -93,13 +111,13 @@ def init_db():
     c.execute("SELECT COUNT(*) FROM printers")
     if c.fetchone()[0] == 0:
         printers = [
-            ("Bambu Lab A1 Mini", 180, 850000, 10000, 5.0),
-            ("Creality Ender 3 V3 SE", 120, 350000, 8000, 5.0),
-            ("Bambu Lab P1S", 350, 1500000, 12000, 5.0),
-            ("Anycubic Photon M3 (SLA)", 40, 650000, 5000, 8.0),
+            ("Bambu Lab A1 Mini",         180, 850000,  10000, 5.0, 40),
+            ("Creality Ender 3 V3 SE",    120, 350000,  8000,  5.0, 25),
+            ("Bambu Lab P1S",             350, 1500000, 12000, 5.0, 50),
+            ("Anycubic Photon M3 (SLA)",  40,  650000,  5000,  8.0, 12),
         ]
         c.executemany(
-            "INSERT INTO printers (name, watts, cost_purchase, useful_hours, maintenance_pct) VALUES (?,?,?,?,?)",
+            "INSERT INTO printers (name, watts, cost_purchase, useful_hours, maintenance_pct, grams_per_hour) VALUES (?,?,?,?,?,?)",
             printers,
         )
 
@@ -107,11 +125,11 @@ def init_db():
     c.execute("SELECT COUNT(*) FROM filaments")
     if c.fetchone()[0] == 0:
         filaments = [
-            ("PLA+", "GST / Filanova", "Blanco", 1000, 920, 17500, "Prototipado y piezas de baja carga"),
-            ("PLA+", "GST / Filanova", "Negro", 1000, 850, 17500, "Prototipado y piezas de baja carga"),
-            ("PETG", "Grilon3", "Transparente", 1000, 670, 21000, "Piezas mecánicas y térmicas"),
-            ("TPU 95A", "Sakata3D", "Negro", 800, 800, 24500, "Elástico, absorción de impacto"),
-            ("Resina ABS-Like", "Elegoo", "Gris", 1000, 1000, 70300, "Alta precisión, SLA"),
+            ("PLA+",         "GST / Filanova", "Blanco",      1000, 920,  17500, "Prototipado y piezas de baja carga"),
+            ("PLA+",         "GST / Filanova", "Negro",       1000, 850,  17500, "Prototipado y piezas de baja carga"),
+            ("PETG",         "Grilon3",         "Transparente",1000, 670,  21000, "Piezas mecánicas y térmicas"),
+            ("TPU 95A",      "Sakata3D",        "Negro",       800,  800,  24500, "Elástico, absorción de impacto"),
+            ("Resina ABS-Like","Elegoo",        "Gris",        1000, 1000, 70300, "Alta precisión, SLA"),
         ]
         c.executemany(
             "INSERT INTO filaments (material, brand, color, weight_total, weight_remaining, price_per_kg, notes) VALUES (?,?,?,?,?,?,?)",
@@ -123,15 +141,15 @@ def init_db():
     if c.fetchone()[0] == 0:
         defaults = [
             ("monotributo_cuota", "0"),
-            ("horas_mensuales", "150"),
-            ("s_hora", "7000"),
-            ("p_kwh", "102.48"),
-            ("c_pack", "1200"),
-            ("falla_pct", "10"),
-            ("comision_ml_pct", "13.5"),
-            ("iibb_pct", "3.0"),
-            ("margen_base_pct", "100"),
-            ("tipo_margen", "markup"),
+            ("horas_mensuales",   "150"),
+            ("s_hora",            "7000"),
+            ("p_kwh",             "102.48"),
+            ("c_pack",            "1200"),
+            ("falla_pct",         "10"),
+            ("comision_ml_pct",   "13.5"),
+            ("iibb_pct",          "3.0"),
+            ("margen_base_pct",   "100"),
+            ("tipo_margen",       "markup"),
         ]
         c.executemany("INSERT OR IGNORE INTO app_config (key, value) VALUES (?,?)", defaults)
 
@@ -159,8 +177,9 @@ def create_printer(data):
     conn = get_conn()
     c = conn.cursor()
     c.execute(
-        "INSERT INTO printers (name, watts, cost_purchase, useful_hours, maintenance_pct) VALUES (?,?,?,?,?)",
-        (data["name"], data["watts"], data["cost_purchase"], data["useful_hours"], data["maintenance_pct"]),
+        "INSERT INTO printers (name, watts, cost_purchase, useful_hours, maintenance_pct, grams_per_hour) VALUES (?,?,?,?,?,?)",
+        (data["name"], data["watts"], data["cost_purchase"], data["useful_hours"],
+         data["maintenance_pct"], data.get("grams_per_hour", 30)),
     )
     new_id = c.lastrowid
     conn.commit()
@@ -171,8 +190,9 @@ def create_printer(data):
 def update_printer(id, data):
     conn = get_conn()
     conn.execute(
-        "UPDATE printers SET name=?, watts=?, cost_purchase=?, useful_hours=?, maintenance_pct=? WHERE id=?",
-        (data["name"], data["watts"], data["cost_purchase"], data["useful_hours"], data["maintenance_pct"], id),
+        "UPDATE printers SET name=?, watts=?, cost_purchase=?, useful_hours=?, maintenance_pct=?, grams_per_hour=? WHERE id=?",
+        (data["name"], data["watts"], data["cost_purchase"], data["useful_hours"],
+         data["maintenance_pct"], data.get("grams_per_hour", 30), id),
     )
     conn.commit()
     conn.close()
@@ -206,7 +226,8 @@ def create_filament(data):
     c = conn.cursor()
     c.execute(
         "INSERT INTO filaments (material, brand, color, weight_total, weight_remaining, price_per_kg, notes) VALUES (?,?,?,?,?,?,?)",
-        (data["material"], data["brand"], data["color"], data["weight_total"], data["weight_remaining"], data["price_per_kg"], data.get("notes", "")),
+        (data["material"], data["brand"], data["color"], data["weight_total"],
+         data["weight_remaining"], data["price_per_kg"], data.get("notes", "")),
     )
     new_id = c.lastrowid
     conn.commit()
@@ -218,8 +239,16 @@ def update_filament(id, data):
     conn = get_conn()
     conn.execute(
         "UPDATE filaments SET material=?, brand=?, color=?, weight_total=?, weight_remaining=?, price_per_kg=?, notes=? WHERE id=?",
-        (data["material"], data["brand"], data["color"], data["weight_total"], data["weight_remaining"], data["price_per_kg"], data.get("notes", ""), id),
+        (data["material"], data["brand"], data["color"], data["weight_total"],
+         data["weight_remaining"], data["price_per_kg"], data.get("notes", ""), id),
     )
+    conn.commit()
+    conn.close()
+
+
+def update_filament_price(id, price_per_kg):
+    conn = get_conn()
+    conn.execute("UPDATE filaments SET price_per_kg=? WHERE id=?", (price_per_kg, id))
     conn.commit()
     conn.close()
 
@@ -237,6 +266,54 @@ def deduct_filament_weight(id, weight_g):
         "UPDATE filaments SET weight_remaining = MAX(0, weight_remaining - ?) WHERE id=?",
         (weight_g, id),
     )
+    conn.commit()
+    conn.close()
+
+
+# ===================== CLIENTS =====================
+
+def get_all_clients():
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM clients ORDER BY name").fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_client(id):
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM clients WHERE id=?", (id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def create_client(data):
+    conn = get_conn()
+    c = conn.cursor()
+    c.execute(
+        "INSERT INTO clients (name, phone, email, address, notes, created_at) VALUES (?,?,?,?,?,?)",
+        (data["name"], data.get("phone", ""), data.get("email", ""),
+         data.get("address", ""), data.get("notes", ""), datetime.now().isoformat()),
+    )
+    new_id = c.lastrowid
+    conn.commit()
+    conn.close()
+    return new_id
+
+
+def update_client(id, data):
+    conn = get_conn()
+    conn.execute(
+        "UPDATE clients SET name=?, phone=?, email=?, address=?, notes=? WHERE id=?",
+        (data["name"], data.get("phone", ""), data.get("email", ""),
+         data.get("address", ""), data.get("notes", ""), id),
+    )
+    conn.commit()
+    conn.close()
+
+
+def delete_client(id):
+    conn = get_conn()
+    conn.execute("DELETE FROM clients WHERE id=?", (id,))
     conn.commit()
     conn.close()
 
@@ -280,9 +357,47 @@ def get_quote(id):
     return dict(row) if row else None
 
 
+def get_all_quotes(limit=100, search=""):
+    conn = get_conn()
+    if search:
+        rows = conn.execute(
+            "SELECT id, created_at, client_name, approved, quote_data FROM quotes WHERE client_name LIKE ? ORDER BY created_at DESC LIMIT ?",
+            (f"%{search}%", limit),
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            "SELECT id, created_at, client_name, approved, quote_data FROM quotes ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    conn.close()
+    result = []
+    for r in rows:
+        d = dict(r)
+        try:
+            qd = json.loads(d["quote_data"])
+            d["precio_directo"] = qd.get("precio_directo")
+            d["precio_ml"]      = qd.get("precio_ml")
+            d["c_riesgo"]       = qd.get("c_riesgo")
+            d["printer_name"]   = qd.get("printer", {}).get("name", "")
+            d["material"]       = qd.get("filament", {}).get("material", "")
+            d["cantidad"]       = qd.get("inputs", {}).get("cantidad", 1)
+        except Exception:
+            pass
+        del d["quote_data"]
+        result.append(d)
+    return result
+
+
 def approve_quote(id):
     conn = get_conn()
     conn.execute("UPDATE quotes SET approved=1 WHERE id=?", (id,))
+    conn.commit()
+    conn.close()
+
+
+def delete_quote(id):
+    conn = get_conn()
+    conn.execute("DELETE FROM quotes WHERE id=?", (id,))
     conn.commit()
     conn.close()
 
@@ -379,3 +494,60 @@ def delete_order(id):
     conn.execute("DELETE FROM work_orders WHERE id=?", (id,))
     conn.commit()
     conn.close()
+
+
+# ===================== DASHBOARD STATS =====================
+
+def get_dashboard_stats():
+    conn = get_conn()
+    now = datetime.now()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0).isoformat()
+
+    total_quotes = conn.execute("SELECT COUNT(*) FROM quotes").fetchone()[0]
+    quotes_mes   = conn.execute("SELECT COUNT(*) FROM quotes WHERE created_at >= ?", (month_start,)).fetchone()[0]
+    orders_activas = conn.execute(
+        "SELECT COUNT(*) FROM work_orders WHERE status != 'listo'"
+    ).fetchone()[0]
+
+    # Revenue estimate: sum of precio_directo from approved quotes this month
+    rows = conn.execute(
+        "SELECT quote_data FROM quotes WHERE approved=1 AND created_at >= ?", (month_start,)
+    ).fetchall()
+    ingresos_mes = 0.0
+    for r in rows:
+        try:
+            qd = json.loads(r["quote_data"])
+            ingresos_mes += float(qd.get("precio_directo") or 0)
+        except Exception:
+            pass
+
+    # Low stock filaments (< 20% remaining)
+    filaments_low = conn.execute(
+        "SELECT COUNT(*) FROM filaments WHERE weight_total > 0 AND CAST(weight_remaining AS REAL)/weight_total < 0.2"
+    ).fetchone()[0]
+
+    # Recent 5 quotes
+    recent_rows = conn.execute(
+        "SELECT id, created_at, client_name, approved, quote_data FROM quotes ORDER BY created_at DESC LIMIT 5"
+    ).fetchall()
+    recent = []
+    for r in recent_rows:
+        d = dict(r)
+        try:
+            qd = json.loads(d["quote_data"])
+            d["precio_directo"] = qd.get("precio_directo")
+            d["material"]       = qd.get("filament", {}).get("material", "")
+        except Exception:
+            pass
+        del d["quote_data"]
+        recent.append(d)
+
+    conn.close()
+    return {
+        "total_quotes":    total_quotes,
+        "quotes_mes":      quotes_mes,
+        "orders_activas":  orders_activas,
+        "ingresos_mes":    round(ingresos_mes, 2),
+        "filaments_low":   filaments_low,
+        "recent_quotes":   recent,
+    }

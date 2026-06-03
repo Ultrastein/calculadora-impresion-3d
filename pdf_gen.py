@@ -1,13 +1,15 @@
 import io
+import os
 from datetime import datetime
 
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_CENTER, TA_LEFT
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import (
     HRFlowable,
+    Image,
     Paragraph,
     SimpleDocTemplate,
     Spacer,
@@ -15,233 +17,394 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-DARK    = colors.HexColor("#1e2338")
-ACCENT  = colors.HexColor("#6c63ff")
-ACCENT2 = colors.HexColor("#a78bfa")
-GREEN   = colors.HexColor("#22d3a0")
-GRAY    = colors.HexColor("#64748b")
-LIGHT   = colors.HexColor("#f0f2ff")
-WHITE   = colors.white
+BASE_DIR  = os.path.dirname(os.path.abspath(__file__))
+LOGO_PATH = os.path.join(BASE_DIR, "static", "logo.png")
+
+# ── Palette ──────────────────────────────────────────────────────────────────
+DARK      = colors.HexColor("#1e2338")
+DARK2     = colors.HexColor("#252b45")
+ACCENT    = colors.HexColor("#6c63ff")
+ACCENT2   = colors.HexColor("#a78bfa")
+GRAY      = colors.HexColor("#64748b")
+GRAY2     = colors.HexColor("#94a3b8")
+LIGHT     = colors.HexColor("#f0f2ff")
+LIGHT2    = colors.HexColor("#f8f9ff")
+BORDER    = colors.HexColor("#dde1f0")
+PRICE_BG  = colors.HexColor("#f5f3ff")
+HDR_SUB   = colors.HexColor("#2a3050")
+WHITE     = colors.white
+
+COST_NAMES = {
+    "c_mat":         "Material (incl. soportes)",
+    "c_elec":        "Energía eléctrica",
+    "c_mano_obra":   "Mano de obra",
+    "c_dep":         "Amortización de equipos",
+    "c_monotributo": "Monotributo",
+    "c_pack":        "Embalaje / Logística",
+    "c_cad":         "Diseño CAD / Ingeniería",
+    "c_extra":       "Costos extras",
+}
 
 
 def _fmt(n):
-    """Format a number as ARS currency string."""
     try:
-        return f"$ {n:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+        return f"$ {float(n):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
     except Exception:
         return "$ —"
 
 
+def _p(text, style):
+    return Paragraph(str(text), style)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+
 def generate_quote_pdf(data: dict) -> bytes:
-    """
-    Generates a client-facing PDF quote.
-    Internal costs are NOT shown — only material, printer, price, date.
-    """
     buffer = io.BytesIO()
+
+    L = R = 1.8 * cm
+    T = B = 1.8 * cm
+    W = A4[0] - L - R   # usable width ≈ 17.4 cm
+
     doc = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        rightMargin=2 * cm,
-        leftMargin=2 * cm,
-        topMargin=2 * cm,
-        bottomMargin=2 * cm,
-        title="Presupuesto PrintGest 3D",
+        buffer, pagesize=A4,
+        leftMargin=L, rightMargin=R,
+        topMargin=T, bottomMargin=B,
+        title="Presupuesto Fluidez3d",
     )
 
-    styles = getSampleStyleSheet()
+    # ── Styles ────────────────────────────────────────────────────────────────
+    co_name_s = ParagraphStyle("CoName",
+        fontSize=22, textColor=WHITE, fontName="Helvetica-Bold", leading=26)
+    co_tag_s  = ParagraphStyle("CoTag",
+        fontSize=8, textColor=ACCENT2, fontName="Helvetica", leading=11)
+    q_label_s = ParagraphStyle("QLabel",
+        fontSize=7.5, textColor=ACCENT2, fontName="Helvetica-Bold",
+        alignment=TA_RIGHT, leading=10, letterSpacing=1.5)
+    q_num_s   = ParagraphStyle("QNum",
+        fontSize=16, textColor=WHITE, fontName="Helvetica-Bold",
+        alignment=TA_RIGHT, leading=20)
+    q_date_s  = ParagraphStyle("QDate",
+        fontSize=7.5, textColor=GRAY2, fontName="Helvetica",
+        alignment=TA_RIGHT, leading=11)
 
-    title_s = ParagraphStyle(
-        "PGTitle", parent=styles["Normal"],
-        fontSize=24, textColor=DARK, fontName="Helvetica-Bold",
-        spaceAfter=4, alignment=TA_LEFT,
-    )
-    sub_s = ParagraphStyle(
-        "PGSub", parent=styles["Normal"],
-        fontSize=10, textColor=GRAY, fontName="Helvetica",
-        spaceAfter=16, alignment=TA_LEFT,
-    )
-    heading_s = ParagraphStyle(
-        "PGHeading", parent=styles["Normal"],
-        fontSize=13, textColor=DARK, fontName="Helvetica-Bold",
-        spaceBefore=12, spaceAfter=8,
-    )
-    footer_s = ParagraphStyle(
-        "PGFooter", parent=styles["Normal"],
-        fontSize=8, textColor=GRAY, fontName="Helvetica",
-        alignment=TA_CENTER, leading=13,
-    )
+    ik_s = ParagraphStyle("IK",
+        fontSize=7, textColor=GRAY, fontName="Helvetica-Bold",
+        leading=9, letterSpacing=0.8)
+    iv_s = ParagraphStyle("IV",
+        fontSize=10, textColor=DARK, fontName="Helvetica", leading=13)
 
+    sec_s = ParagraphStyle("Sec",
+        fontSize=8.5, textColor=ACCENT, fontName="Helvetica-Bold",
+        leading=11, spaceBefore=14, spaceAfter=6, letterSpacing=1.2)
+
+    sh_s = ParagraphStyle("SpecH",
+        fontSize=7.5, textColor=WHITE, fontName="Helvetica-Bold",
+        alignment=TA_CENTER, leading=10)
+    sv_s = ParagraphStyle("SpecV",
+        fontSize=9.5, textColor=DARK, fontName="Helvetica",
+        alignment=TA_CENTER, leading=13)
+
+    body_s = ParagraphStyle("Body",
+        fontSize=9.5, textColor=DARK, fontName="Helvetica", leading=14)
+
+    eh_s = ParagraphStyle("ExtH",
+        fontSize=7.5, textColor=WHITE, fontName="Helvetica-Bold",
+        alignment=TA_CENTER, leading=10)
+    el_s = ParagraphStyle("ExtL",
+        fontSize=9, textColor=DARK, fontName="Helvetica",
+        alignment=TA_LEFT, leading=12)
+    er_s = ParagraphStyle("ExtR",
+        fontSize=9, textColor=DARK, fontName="Helvetica-Bold",
+        alignment=TA_RIGHT, leading=12)
+
+    pm_s = ParagraphStyle("PriceMode",
+        fontSize=8, textColor=ACCENT, fontName="Helvetica-Bold",
+        alignment=TA_CENTER, leading=12, letterSpacing=1.5)
+    pv_s = ParagraphStyle("PriceVal",
+        fontSize=36, textColor=ACCENT, fontName="Helvetica-Bold",
+        alignment=TA_CENTER, leading=42)
+    ps_s = ParagraphStyle("PriceSub",
+        fontSize=9, textColor=GRAY, fontName="Helvetica",
+        alignment=TA_CENTER, leading=13)
+    pi_s = ParagraphStyle("PriceIva",
+        fontSize=10, textColor=DARK, fontName="Helvetica-Bold",
+        alignment=TA_CENTER, leading=14)
+
+    cl_s = ParagraphStyle("CostL",
+        fontSize=8.5, textColor=GRAY, fontName="Helvetica",
+        alignment=TA_LEFT, leading=12)
+    cr_s = ParagraphStyle("CostR",
+        fontSize=8.5, textColor=DARK, fontName="Helvetica-Bold",
+        alignment=TA_RIGHT, leading=12)
+    ctl_s = ParagraphStyle("CostTL",
+        fontSize=9.5, textColor=DARK, fontName="Helvetica-Bold",
+        alignment=TA_LEFT, leading=13)
+    ctr_s = ParagraphStyle("CostTR",
+        fontSize=10, textColor=ACCENT, fontName="Helvetica-Bold",
+        alignment=TA_RIGHT, leading=14)
+
+    ft_s = ParagraphStyle("Footer",
+        fontSize=7.5, textColor=GRAY2, fontName="Helvetica",
+        alignment=TA_CENTER, leading=11)
+
+    # ── Data ──────────────────────────────────────────────────────────────────
     story = []
 
-    # ── HEADER ──────────────────────────────────────────────────────────────
-    story.append(Paragraph("🖨️  PrintGest 3D", title_s))
-    story.append(Paragraph("Presupuesto de Fabricación Aditiva · Argentina · Marzo 2026", sub_s))
-    story.append(HRFlowable(width="100%", thickness=2, color=ACCENT, spaceAfter=14))
+    date_str  = datetime.now().strftime("%d/%m/%Y   %H:%M")
+    quote_id  = str(data.get("quote_id") or "—")
+    client    = str(data.get("client_name") or "Sin especificar")
+    printer   = str(data.get("printer_name") or "Sin especificar")
+    material  = str(data.get("material") or "—")
+    color_mat = str(data.get("color") or "—")
+    brand     = str(data.get("brand") or "—")
+    weight    = float(data.get("w_modelo") or 0)
+    t_h       = float(data.get("t_h") or 0)
+    cantidad  = int(data.get("cantidad") or 1)
 
-    # ── INFO TABLE ───────────────────────────────────────────────────────────
-    date_str = datetime.now().strftime("%d/%m/%Y  %H:%M")
-    client   = data.get("client_name") or "Sin especificar"
-    printer  = data.get("printer_name") or "Sin especificar"
-    quote_id = data.get("quote_id") or "—"
+    # ── 1. HEADER BAND ────────────────────────────────────────────────────────
+    logo_col = 2.2 * cm
+    name_col = W - logo_col - 5.2 * cm
+    numb_col = 5.2 * cm
 
-    info_data = [
-        ["Cliente:",  client,   "Fecha:",      date_str],
-        ["Impresora:", printer, "Presupuesto:", f"# {quote_id}"],
-    ]
-    info_table = Table(info_data, colWidths=[3 * cm, 7.5 * cm, 3 * cm, 3.5 * cm])
-    info_table.setStyle(TableStyle([
-        ("FONTNAME",    (0, 0), (-1, -1), "Helvetica"),
-        ("FONTNAME",    (0, 0), (0, -1),  "Helvetica-Bold"),
-        ("FONTNAME",    (2, 0), (2, -1),  "Helvetica-Bold"),
-        ("FONTSIZE",    (0, 0), (-1, -1), 10),
-        ("TEXTCOLOR",   (0, 0), (-1, -1), DARK),
-        ("TOPPADDING",  (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+    if os.path.exists(LOGO_PATH):
+        logo_cell = Image(LOGO_PATH, width=1.75 * cm, height=1.75 * cm)
+    else:
+        logo_cell = _p("", co_name_s)
+
+    hdr = Table(
+        [[
+            logo_cell,
+            _p("Fluidez3d", co_name_s),
+            _p(f"PRESUPUESTO<br/><font size='16' color='white'>#{quote_id}</font>", q_label_s),
+        ]],
+        colWidths=[logo_col, name_col, numb_col],
+        rowHeights=[2.5 * cm],
+    )
+    hdr.setStyle(TableStyle([
+        ("BACKGROUND",    (0, 0), (-1, -1), DARK),
+        ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
+        ("TOPPADDING",    (0, 0), (-1, -1), 0),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+        ("LEFTPADDING",   (0, 0), (0, 0),   12),
+        ("LEFTPADDING",   (1, 0), (1, 0),   10),
+        ("RIGHTPADDING",  (-1, 0), (-1, 0), 14),
     ]))
-    story.append(info_table)
+    story.append(hdr)
+
+    # Sub-header strip: tagline + date
+    sub = Table(
+        [[_p("Fabricación Aditiva Profesional  ·  Argentina", co_tag_s),
+          _p(date_str, q_date_s)]],
+        colWidths=[logo_col + name_col, numb_col],
+    )
+    sub.setStyle(TableStyle([
+        ("BACKGROUND",    (0, 0), (-1, -1), HDR_SUB),
+        ("TOPPADDING",    (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+        ("LEFTPADDING",   (0, 0), (0, 0),   12),
+        ("RIGHTPADDING",  (-1, 0), (-1, 0), 14),
+    ]))
+    story.append(sub)
+    story.append(Spacer(1, 0.45 * cm))
+
+    # ── 2. INFO STRIP ─────────────────────────────────────────────────────────
+    hf = W / 2   # half width
+    info = Table(
+        [
+            [_p("CLIENTE", ik_s),           _p("N° PRESUPUESTO", ik_s)],
+            [_p(client, iv_s),              _p(f"# {quote_id}", iv_s)],
+            [_p("IMPRESORA / EQUIPO", ik_s), _p("FECHA DE EMISIÓN", ik_s)],
+            [_p(printer, iv_s),             _p(date_str, iv_s)],
+        ],
+        colWidths=[hf, hf],
+    )
+    info.setStyle(TableStyle([
+        ("BACKGROUND",    (0, 0), (-1, -1), LIGHT2),
+        ("BACKGROUND",    (0, 0), (-1, 0),  colors.HexColor("#eceafc")),
+        ("BACKGROUND",    (0, 2), (-1, 2),  colors.HexColor("#eceafc")),
+        ("TOPPADDING",    (0, 0), (-1, -1), 5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING",   (0, 0), (-1, -1), 10),
+        ("RIGHTPADDING",  (0, 0), (-1, -1), 10),
+        ("LINEBELOW",     (0, 1), (-1, 1),  0.5, BORDER),
+        ("BOX",           (0, 0), (-1, -1), 0.6, BORDER),
+    ]))
+    story.append(info)
     story.append(Spacer(1, 0.5 * cm))
 
-    # ── MATERIAL SECTION ────────────────────────────────────────────────────
-    story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#dde1f0"), spaceAfter=10))
-    story.append(Paragraph("Especificaciones del Trabajo", heading_s))
+    # ── 3. ESPECIFICACIONES ───────────────────────────────────────────────────
+    story.append(_p("▸  ESPECIFICACIONES DEL TRABAJO", sec_s))
 
-    material = data.get("material") or "—"
-    color    = data.get("color")    or "—"
-    brand    = data.get("brand")    or "—"
-    weight   = data.get("w_modelo") or 0
-
-    det_data = [
-        ["Material",  "Marca",  "Color",  "Peso estimado"],
-        [material,    brand,    color,    f"{weight:.0f} g"],
+    spec_lbls = ["Material", "Marca", "Color", "Peso estimado", "Tiempo impresión"]
+    spec_vals = [
+        material, brand, color_mat,
+        f"{weight:.0f} g",
+        f"{t_h:.1f} h" if t_h else "—",
     ]
-    det_table = Table(det_data, colWidths=[4.25 * cm] * 4)
-    det_table.setStyle(TableStyle([
+    if cantidad > 1:
+        spec_lbls.append("Cantidad")
+        spec_vals.append(f"{cantidad} unid.")
+
+    n_sc = len(spec_lbls)
+    sc_w = W / n_sc
+    specs = Table(
+        [
+            [_p(l, sh_s) for l in spec_lbls],
+            [_p(v, sv_s) for v in spec_vals],
+        ],
+        colWidths=[sc_w] * n_sc,
+    )
+    specs.setStyle(TableStyle([
         ("BACKGROUND",    (0, 0), (-1, 0), ACCENT),
-        ("TEXTCOLOR",     (0, 0), (-1, 0), WHITE),
-        ("FONTNAME",      (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTNAME",      (0, 1), (-1, -1), "Helvetica"),
-        ("FONTSIZE",      (0, 0), (-1, -1), 10),
-        ("ALIGN",         (0, 0), (-1, -1), "CENTER"),
-        ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
         ("BACKGROUND",    (0, 1), (-1, 1), LIGHT),
         ("TOPPADDING",    (0, 0), (-1, -1), 9),
         ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
-        ("GRID",          (0, 0), (-1, -1), 0.5, colors.HexColor("#dde1f0")),
+        ("LEFTPADDING",   (0, 0), (-1, -1), 4),
+        ("RIGHTPADDING",  (0, 0), (-1, -1), 4),
+        ("GRID",          (0, 0), (-1, -1), 0.5, BORDER),
     ]))
-    story.append(det_table)
-    story.append(Spacer(1, 0.7 * cm))
+    story.append(specs)
 
-    # ── EXTRA ITEMS ──────────────────────────────────────────────────────────
-    items_extra = data.get("items_extra", [])
+    # ── 4. DESCRIPCIÓN ────────────────────────────────────────────────────────
+    desc = (data.get("descripcion") or "").strip()
+    if desc:
+        story.append(Spacer(1, 0.4 * cm))
+        story.append(_p("▸  DESCRIPCIÓN DEL TRABAJO", sec_s))
+        desc_t = Table(
+            [[_p(desc, body_s)]],
+            colWidths=[W],
+        )
+        desc_t.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (-1, -1), LIGHT2),
+            ("TOPPADDING",    (0, 0), (-1, -1), 10),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 12),
+            ("RIGHTPADDING",  (0, 0), (-1, -1), 12),
+            ("BOX",           (0, 0), (-1, -1), 0.5, BORDER),
+        ]))
+        story.append(desc_t)
+
+    # ── 5. ÍTEMS EXTRA ────────────────────────────────────────────────────────
+    items_extra = data.get("items_extra") or []
     if items_extra:
-        story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#dde1f0"), spaceAfter=10))
-        story.append(Paragraph("Ítems Extra / Accesorios", heading_s))
-        
-        extra_data = [["Ítem / Accesorio", "Cantidad", "Precio U.", "Subtotal"]]
+        story.append(Spacer(1, 0.4 * cm))
+        story.append(_p("▸  ÍTEMS ADICIONALES / ACCESORIOS", sec_s))
+        ext_rows = [[
+            _p("Ítem / Accesorio", eh_s),
+            _p("Cant.", eh_s),
+            _p("Precio unit.", eh_s),
+            _p("Subtotal", eh_s),
+        ]]
         for item in items_extra:
-            name_x = item.get("name") or "Accesorio"
-            qty_x = item.get("qty", 0)
-            price_x = item.get("price", 0)
-            sub_x = qty_x * price_x
-            extra_data.append([
-                name_x, 
-                str(qty_x), 
-                _fmt(price_x), 
-                _fmt(sub_x)
+            qx = item.get("qty", 0)
+            px = item.get("price", 0)
+            ext_rows.append([
+                _p(item.get("name") or "—", el_s),
+                _p(str(qx), er_s),
+                _p(_fmt(px), er_s),
+                _p(_fmt(qx * px), er_s),
             ])
-            
-        extra_t = Table(extra_data, colWidths=[7 * cm, 3 * cm, 3 * cm, 4 * cm])
-        extra_t.setStyle(TableStyle([
-            ("BACKGROUND",    (0, 0), (-1, 0), GRAY),
-            ("TEXTCOLOR",     (0, 0), (-1, 0), WHITE),
-            ("FONTNAME",      (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTNAME",      (0, 1), (-1, -1), "Helvetica"),
-            ("FONTSIZE",      (0, 0), (-1, -1), 10),
-            ("ALIGN",         (1, 0), (-1, -1), "CENTER"),
-            ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
-            ("BACKGROUND",    (0, 1), (-1, -1), LIGHT),
-            ("TOPPADDING",    (0, 0), (-1, -1), 7),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 7),
-            ("GRID",          (0, 0), (-1, -1), 0.5, colors.HexColor("#dde1f0")),
+        ext_t = Table(ext_rows, colWidths=[8 * cm, 2 * cm, 3.5 * cm, W - 13.5 * cm])
+        ext_t.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (-1, 0),  GRAY),
+            ("TEXTCOLOR",     (0, 0), (-1, 0),  WHITE),
+            ("BACKGROUND",    (0, 1), (-1, -1), LIGHT2),
+            ("TOPPADDING",    (0, 0), (-1, -1), 8),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 8),
+            ("RIGHTPADDING",  (0, 0), (-1, -1), 8),
+            ("GRID",          (0, 0), (-1, -1), 0.5, BORDER),
         ]))
-        story.append(extra_t)
-        story.append(Spacer(1, 0.7 * cm))
+        story.append(ext_t)
 
-    # ── PRICE SECTION ───────────────────────────────────────────────────────
-    story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#dde1f0"), spaceAfter=10))
-    story.append(Paragraph("Precios de Venta", heading_s))
+    # ── 6. PRECIO FINAL ───────────────────────────────────────────────────────
+    story.append(Spacer(1, 0.5 * cm))
 
-    p_directo = data.get("precio_directo") or 0
-    p_ml      = data.get("precio_ml")      or 0
+    precio = float(data.get("precio_venta_seleccionado") or data.get("precio_directo") or 0)
+    modal  = (data.get("modalidad_venta") or "Venta Directa").upper()
+    iva_p  = float(data.get("iva_pct") or 0)
 
-    price_data = [
-        ["Modalidad",       "Precio Final (ARS)"],
-        ["Venta Directa",   _fmt(p_directo)],
-        ["Mercado Libre",   _fmt(p_ml)],
+    price_rows = [
+        [_p(f"MODALIDAD: {modal}", pm_s)],
+        [_p(_fmt(precio), pv_s)],
     ]
-    price_table = Table(price_data, colWidths=[8.5 * cm, 8.5 * cm])
-    price_table.setStyle(TableStyle([
-        ("BACKGROUND",    (0, 0), (-1, 0), DARK),
-        ("TEXTCOLOR",     (0, 0), (-1, 0), WHITE),
-        ("FONTNAME",      (0, 0), (-1, 0), "Helvetica-Bold"),
-        ("FONTNAME",      (0, 1), (-1, -1), "Helvetica"),
-        ("FONTSIZE",      (0, 0), (-1, 0), 10),
-        ("FONTSIZE",      (0, 1), (-1, -1), 15),
-        ("FONTNAME",      (1, 1), (1, -1), "Helvetica-Bold"),
-        ("TEXTCOLOR",     (1, 1), (1, 1), ACCENT),
-        ("TEXTCOLOR",     (1, 2), (1, 2), GREEN),
-        ("ALIGN",         (0, 0), (-1, -1), "CENTER"),
-        ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
-        ("BACKGROUND",    (0, 1), (-1, 1), LIGHT),
-        ("TOPPADDING",    (0, 0), (-1, -1), 12),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 12),
-        ("GRID",          (0, 0), (-1, -1), 0.5, colors.HexColor("#dde1f0")),
+    if iva_p > 0:
+        iva_amt = precio * (iva_p / 100)
+        price_rows.append([
+            _p(f"+ IVA ({iva_p:.0f}%): {_fmt(iva_amt)}   →   Total con IVA: <b>{_fmt(precio + iva_amt)}</b>", pi_s)
+        ])
+    if cantidad > 1:
+        price_rows.append([_p(f"Precio por unidad: {_fmt(precio / cantidad)}", ps_s)])
+
+    price_t = Table(price_rows, colWidths=[W])
+    price_t.setStyle(TableStyle([
+        ("BACKGROUND",    (0, 0), (-1, -1), PRICE_BG),
+        ("TOPPADDING",    (0, 0), (-1, -1), 10),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 10),
+        ("LEFTPADDING",   (0, 0), (-1, -1), 12),
+        ("RIGHTPADDING",  (0, 0), (-1, -1), 12),
+        ("BOX",           (0, 0), (-1, -1), 2.5, ACCENT),
+        ("LINEBELOW",     (0, 0), (0, 0),   0.5, BORDER),
     ]))
-    story.append(price_table)
-    story.append(Spacer(1, 1 * cm))
+    story.append(price_t)
 
-    # ── INTERNAL COSTS (SELLER) ──────────────────────────────────────────────
+    # ── 7. DESGLOSE INTERNO (VENDEDOR) ────────────────────────────────────────
     if data.get("is_seller"):
-        story.append(HRFlowable(width="100%", thickness=0.5, color=colors.HexColor("#dde1f0"), spaceAfter=10))
-        story.append(Paragraph("Desglose Interno (Vendedor)", heading_s))
+        story.append(Spacer(1, 0.5 * cm))
+        story.append(_p("▸  DESGLOSE INTERNO DE COSTOS  (solo para uso interno)", sec_s))
 
-        c_base = data.get("c_base", 0)
-        c_riesgo = data.get("c_riesgo", 0)
-        gan_dir = data.get("ganancia_directa", 0)
-        gan_ml = data.get("ganancia_ml", 0)
+        costs        = data.get("costs") or {}
+        c_base       = float(data.get("c_base") or 0)
+        c_riesgo     = float(data.get("c_riesgo") or 0)
+        gan_dir      = float(data.get("ganancia_directa") or 0)
+        gan_ml       = float(data.get("ganancia_ml") or 0)
+        contingencia = c_riesgo - c_base
 
-        seller_data = [
-            ["Ítem", "Monto"],
-            ["Costo Base", _fmt(c_base)],
-            ["Costo con Contingencia", _fmt(c_riesgo)],
-            ["Ganancia Neta (Directa)", _fmt(gan_dir)],
-            ["Ganancia Neta (M.Libre)", _fmt(gan_ml)],
+        c_rows = []
+        for key, lbl in COST_NAMES.items():
+            val = float(costs.get(key) or 0)
+            if val > 0:
+                c_rows.append([_p(lbl, cl_s), _p(_fmt(val), cr_s)])
+
+        c_rows += [
+            [_p("", cl_s),                         _p("", cr_s)],
+            [_p("Subtotal base", ctl_s),            _p(_fmt(c_base),  ctr_s)],
+            [_p("Contingencia por fallos",  cl_s),  _p(_fmt(contingencia), cr_s)],
+            [_p("Costo real operacional",  ctl_s),  _p(_fmt(c_riesgo), ctr_s)],
+            [_p("", cl_s),                         _p("", cr_s)],
+            [_p("Ganancia neta (Venta Directa)", cl_s), _p(_fmt(gan_dir), cr_s)],
+            [_p("Ganancia neta (Mercado Libre)",  cl_s), _p(_fmt(gan_ml),  cr_s)],
         ]
-        seller_table = Table(seller_data, colWidths=[8.5 * cm, 8.5 * cm])
-        seller_table.setStyle(TableStyle([
-            ("BACKGROUND",    (0, 0), (-1, 0), GRAY),
-            ("TEXTCOLOR",     (0, 0), (-1, 0), WHITE),
-            ("FONTNAME",      (0, 0), (-1, 0), "Helvetica-Bold"),
-            ("FONTNAME",      (0, 1), (-1, -1), "Helvetica"),
-            ("FONTSIZE",      (0, 0), (-1, -1), 10),
-            ("ALIGN",         (0, 0), (-1, -1), "CENTER"),
-            ("VALIGN",        (0, 0), (-1, -1), "MIDDLE"),
-            ("BACKGROUND",    (0, 2), (-1, 2), LIGHT),
-            ("BACKGROUND",    (0, 4), (-1, 4), LIGHT),
-            ("TOPPADDING",    (0, 0), (-1, -1), 9),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
-            ("GRID",          (0, 0), (-1, -1), 0.5, colors.HexColor("#dde1f0")),
-        ]))
-        story.append(seller_table)
-        story.append(Spacer(1, 1 * cm))
 
-    # ── FOOTER ──────────────────────────────────────────────────────────────
-    story.append(HRFlowable(width="100%", thickness=1, color=colors.HexColor("#dde1f0"), spaceAfter=8))
-    story.append(Paragraph(
-        "Este presupuesto tiene validez de <b>7 días hábiles</b> desde la fecha de emisión.<br/>"
-        "Los precios están expresados en pesos argentinos (ARS).<br/>"
-        "<b>PrintGest 3D</b> · Fabricación Aditiva · Argentina 2026",
-        footer_s,
+        n = len(c_rows)
+        i_sub   = n - 6   # "Subtotal base"
+        i_total = n - 4   # "Costo real operacional"
+
+        cost_t = Table(c_rows, colWidths=[11 * cm, W - 11 * cm])
+        cost_t.setStyle(TableStyle([
+            ("BACKGROUND",   (0, 0),         (-1, -1),         LIGHT2),
+            ("BACKGROUND",   (0, i_sub),     (-1, i_sub),      LIGHT),
+            ("BACKGROUND",   (0, i_total),   (-1, i_total),    LIGHT),
+            ("TOPPADDING",   (0, 0),         (-1, -1),         5),
+            ("BOTTOMPADDING",(0, 0),         (-1, -1),         5),
+            ("LEFTPADDING",  (0, 0),         (-1, -1),         10),
+            ("RIGHTPADDING", (0, 0),         (-1, -1),         10),
+            ("LINEABOVE",    (0, i_sub),     (-1, i_sub),      0.8, BORDER),
+            ("LINEBELOW",    (0, i_total),   (-1, i_total),    0.8, BORDER),
+            ("BOX",          (0, 0),         (-1, -1),         0.5, BORDER),
+            ("GRID",         (0, 0),         (-1, -1),         0.3, colors.HexColor("#e8e9f0")),
+        ]))
+        story.append(cost_t)
+
+    # ── 8. FOOTER ─────────────────────────────────────────────────────────────
+    story.append(Spacer(1, 0.8 * cm))
+    story.append(HRFlowable(width="100%", thickness=0.8, color=BORDER, spaceAfter=8))
+    story.append(_p(
+        "Este presupuesto tiene validez de <b>7 días hábiles</b> desde la fecha de emisión.  "
+        "Los precios están expresados en pesos argentinos (ARS) e incluyen mano de obra e insumos.  "
+        "<b>Fluidez3d</b> · Fabricación Aditiva Profesional · Argentina",
+        ft_s,
     ))
 
     doc.build(story)

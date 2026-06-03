@@ -1,16 +1,22 @@
 import math
+import json
 import os
 from typing import Optional
 
 import database as db
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pdf_gen import generate_quote_pdf
 from pydantic import BaseModel
 
-app = FastAPI(title="PrintGest 3D", version="1.0.0")
+app = FastAPI(title="Fluidez3d", version="2.0.0")
 
-# Initialise DB on startup
+# Serve static assets (logo, etc.)
+STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+os.makedirs(STATIC_DIR, exist_ok=True)
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
 db.init_db()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -36,6 +42,7 @@ class PrinterBody(BaseModel):
     cost_purchase: float = 0
     useful_hours: int = 10000
     maintenance_pct: float = 5.0
+    grams_per_hour: float = 30.0
 
 
 @app.get("/api/printers")
@@ -77,6 +84,10 @@ class FilamentBody(BaseModel):
     notes: str = ""
 
 
+class FilamentPriceBody(BaseModel):
+    price_per_kg: float
+
+
 @app.get("/api/filaments")
 def list_filaments():
     return db.get_all_filaments()
@@ -96,9 +107,54 @@ def update_filament(id: int, body: FilamentBody):
     return {"id": id, **body.model_dump()}
 
 
+@app.patch("/api/filaments/{id}/price")
+def update_filament_price(id: int, body: FilamentPriceBody):
+    if not db.get_filament(id):
+        raise HTTPException(status_code=404, detail="Filamento no encontrado")
+    db.update_filament_price(id, body.price_per_kg)
+    return db.get_filament(id)
+
+
 @app.delete("/api/filaments/{id}")
 def delete_filament(id: int):
     db.delete_filament(id)
+    return {"ok": True}
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# CLIENTS
+# ─────────────────────────────────────────────────────────────────────────────
+
+class ClientBody(BaseModel):
+    name: str
+    phone: str = ""
+    email: str = ""
+    address: str = ""
+    notes: str = ""
+
+
+@app.get("/api/clients")
+def list_clients():
+    return db.get_all_clients()
+
+
+@app.post("/api/clients", status_code=201)
+def create_client(body: ClientBody):
+    new_id = db.create_client(body.model_dump())
+    return {"id": new_id, **body.model_dump()}
+
+
+@app.put("/api/clients/{id}")
+def update_client(id: int, body: ClientBody):
+    if not db.get_client(id):
+        raise HTTPException(status_code=404, detail="Cliente no encontrado")
+    db.update_client(id, body.model_dump())
+    return {"id": id, **body.model_dump()}
+
+
+@app.delete("/api/clients/{id}")
+def delete_client(id: int):
+    db.delete_client(id)
     return {"ok": True}
 
 
@@ -115,6 +171,15 @@ def get_config():
 def set_config(data: dict):
     db.set_config(data)
     return db.get_config()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# DASHBOARD
+# ─────────────────────────────────────────────────────────────────────────────
+
+@app.get("/api/dashboard")
+def get_dashboard():
+    return db.get_dashboard_stats()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -185,27 +250,27 @@ class QuoteRequest(BaseModel):
     client_name: str = ""
     printer_id: int
     filament_id: int
-    w_modelo: float          # grams
-    w_soporte: float = 0     # grams
-    t_h: float               # hours
+    w_modelo: float
+    w_soporte: float = 0
+    t_h: float
     t_setup: float = 0.5
     t_post: float = 0.5
     phi_pct: float = 10.0
     falla_pct: float = 10.0
     margen_base_pct: float = 100.0
     tipo_margen: str = "markup"
-    # CAD / Engineering design
-    t_cad: float = 0         # design hours
-    rate_cad: float = 0      # hourly CAD rate (ARS)
-    # Extras
-    costo_extra: float = 0   # Arbitrary extra costs
+    cantidad: int = 1
+    iva_pct: float = 0.0
+    t_cad: float = 0
+    rate_cad: float = 0
+    costo_extra: float = 0
     items_extra: list[ExtraItem] = []
 
 
 class ApproveRequest(BaseModel):
     quote_id: int
     filament_id: int
-    weight_to_deduct: float  # grams
+    weight_to_deduct: float
 
 
 class PdfRequest(BaseModel):
@@ -216,14 +281,80 @@ class PdfRequest(BaseModel):
     brand: str = ""
     color: str = ""
     w_modelo: float = 0
+    t_h: float = 0
+    descripcion: str = ""
+    cantidad: int = 1
     precio_directo: float = 0
     precio_ml: float = 0
+    precio_directo_iva: float = 0
+    precio_venta_seleccionado: float = 0
+    modalidad_venta: str = "Venta Directa"
+    iva_pct: float = 0
     is_seller: bool = False
     c_base: float = 0
     c_riesgo: float = 0
     ganancia_directa: float = 0
     ganancia_ml: float = 0
     items_extra: list[dict] = []
+    costs: dict = {}
+
+
+@app.get("/api/quotes")
+def list_quotes(search: str = "", limit: int = 100):
+    return db.get_all_quotes(limit=limit, search=search)
+
+
+@app.delete("/api/quotes/{id}")
+def delete_quote(id: int):
+    db.delete_quote(id)
+    return {"ok": True}
+
+
+@app.post("/api/quotes/{id}/pdf")
+def regenerate_pdf(id: int):
+    row = db.get_quote(id)
+    if not row:
+        raise HTTPException(404, "Cotización no encontrada")
+    try:
+        qd = json.loads(row["quote_data"])
+    except Exception:
+        raise HTTPException(400, "Datos de cotización inválidos")
+
+    f = qd.get("filament", {})
+    p = qd.get("printer", {})
+    inp = qd.get("inputs", {})
+    data = {
+        "quote_id":      id,
+        "client_name":   row.get("client_name", ""),
+        "printer_name":  p.get("name", ""),
+        "material":      f.get("material", ""),
+        "brand":         f.get("brand", ""),
+        "color":         f.get("color", ""),
+        "w_modelo":      inp.get("w_modelo", 0),
+        "t_h":           inp.get("t_h", 0),
+        "descripcion":   inp.get("descripcion", ""),
+        "cantidad":      inp.get("cantidad", 1),
+        "precio_directo":              qd.get("precio_directo", 0),
+        "precio_ml":                   qd.get("precio_ml", 0),
+        "precio_venta_seleccionado":   qd.get("precio_directo", 0),
+        "modalidad_venta":             "Venta Directa",
+        "iva_pct":       inp.get("iva_pct", 0),
+        "is_seller":     False,
+        "c_base":        qd.get("c_base", 0),
+        "c_riesgo":      qd.get("c_riesgo", 0),
+        "ganancia_directa": qd.get("ganancia_directa", 0),
+        "ganancia_ml":      qd.get("ganancia_ml", 0),
+        "items_extra":   inp.get("items_extra", []),
+        "costs":         qd.get("costs", {}),
+    }
+    pdf_bytes = generate_quote_pdf(data)
+    client = row.get("client_name") or "cliente"
+    filename = f"presupuesto_fluidez3d_{client}_#{id}.pdf"
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.post("/api/quote")
@@ -241,41 +372,38 @@ def calculate_quote(req: QuoteRequest):
     def _cfg(key, default=0.0):
         return float(cfg.get(key, default))
 
-    # Global config
-    s_hora           = _cfg("s_hora", 7000)
-    p_kwh            = _cfg("p_kwh", 102.48)
-    c_pack           = _cfg("c_pack", 1200)
-    comision_ml      = _cfg("comision_ml_pct", 13.5) / 100
-    iibb             = _cfg("iibb_pct", 3.0) / 100
-    cuota_mensual    = _cfg("monotributo_cuota", 0)
-    horas_mensuales  = max(1, _cfg("horas_mensuales", 150))
+    s_hora          = _cfg("s_hora", 7000)
+    p_kwh           = _cfg("p_kwh", 102.48)
+    c_pack          = _cfg("c_pack", 1200)
+    comision_ml     = _cfg("comision_ml_pct", 13.5) / 100
+    iibb            = _cfg("iibb_pct", 3.0) / 100
+    cuota_mensual   = _cfg("monotributo_cuota", 0)
+    horas_mensuales = max(1, _cfg("horas_mensuales", 150))
 
     phi   = req.phi_pct    / 100
     falla = req.falla_pct  / 100
     marg  = req.margen_base_pct / 100
     tipo  = req.tipo_margen
+    qty   = max(1, req.cantidad)
 
-    # Printer derived values
     w_prom  = printer["watts"]
     v_rep   = printer["cost_purchase"]
     h_vida  = max(1, printer["useful_hours"])
-    maint_f = 1 + printer["maintenance_pct"] / 100   # e.g. 1.05
+    maint_f = 1 + printer["maintenance_pct"] / 100
 
-    # Filament price
     p_kg = filament["price_per_kg"]
 
-    # ── COST CALCULATION ─────────────────────────────────────────────────────
-    c_mat       = ((req.w_modelo + req.w_soporte) / 1000) * p_kg * (1 + phi)
-    c_elec      = req.t_h * (w_prom / 1000) * p_kwh
-    c_mano_obra = (req.t_setup + req.t_post) * s_hora
+    # ── COST CALCULATION (per-unit costs × qty; fixed costs stay single) ─────
+    c_mat       = ((req.w_modelo + req.w_soporte) / 1000) * p_kg * (1 + phi) * qty
+    c_elec      = req.t_h * (w_prom / 1000) * p_kwh * qty
+    c_mano_obra = req.t_setup * s_hora + req.t_post * s_hora * qty
     d_hora      = (v_rep * maint_f) / h_vida
-    c_dep       = d_hora * req.t_h
-    c_mono      = (cuota_mensual / horas_mensuales) * req.t_h
-    c_pack_t    = c_pack
-    c_cad       = req.t_cad * req.rate_cad
-    
-    sub_items = sum((i.qty * i.price) for i in req.items_extra)
-    c_extra     = req.costo_extra + sub_items
+    c_dep       = d_hora * req.t_h * qty
+    c_mono      = (cuota_mensual / horas_mensuales) * req.t_h * qty
+    c_pack_t    = c_pack                         # fixed per batch
+    c_cad       = req.t_cad * req.rate_cad       # fixed per design
+    sub_items   = sum((i.qty * i.price) for i in req.items_extra)
+    c_extra     = req.costo_extra + sub_items    # fixed extras
 
     c_base   = c_mat + c_elec + c_mano_obra + c_dep + c_mono + c_pack_t + c_cad + c_extra
     c_riesgo = c_base / (1 - falla) if falla < 1 else c_base
@@ -287,16 +415,25 @@ def calculate_quote(req: QuoteRequest):
     p_dir_safe = _safe(p_dir)
     p_ml_safe  = _safe(p_ml)
     cf_ml = _cargo_fijo_ml(p_ml) if p_ml_safe else 0
-    
+
     ganancia_directa = (p_dir - c_riesgo) if p_dir_safe else 0
     ganancia_ml = (p_ml - (p_ml * comision_ml) - cf_ml - (p_ml * iibb) - c_riesgo) if p_ml_safe else 0
 
-    # ── SCENARIOS ────────────────────────────────────────────────────────────
+    # IVA
+    iva_mult = 1 + req.iva_pct / 100
+    p_dir_iva = _safe(p_dir * iva_mult) if p_dir_safe else None
+    p_ml_iva  = _safe(p_ml  * iva_mult) if p_ml_safe  else None
+
+    # Per-unit prices
+    p_dir_unit = _safe(p_dir / qty) if p_dir_safe else None
+    p_ml_unit  = _safe(p_ml  / qty) if p_ml_safe  else None
+
+    # ── SCENARIOS ─────────────────────────────────────────────────────────────
     escenarios = []
     for m in [0.20, 0.50, 1.00, 1.50, 2.00]:
-        pd = _safe(_precio_directo(c_riesgo, m, tipo))
-        pm = _safe(_precio_ml(c_riesgo, m, comision_ml, iibb, tipo))
-        cf = _cargo_fijo_ml(pm) if pm else 0
+        pd  = _safe(_precio_directo(c_riesgo, m, tipo))
+        pm  = _safe(_precio_ml(c_riesgo, m, comision_ml, iibb, tipo))
+        cf  = _cargo_fijo_ml(pm) if pm else 0
         if pm:
             com = pm * comision_ml + pm * iibb
             liq = pm - com - cf
@@ -304,13 +441,13 @@ def calculate_quote(req: QuoteRequest):
         else:
             com = liq = gan = None
         escenarios.append({
-            "margen_pct": f"{m * 100:.0f}%",
-            "precio_directo": pd,
-            "precio_ml": pm,
-            "cargo_fijo_ml": cf,
-            "comisiones_ml": round(com, 2) if com is not None else None,
-            "liquido_ml": round(liq, 2) if liq is not None else None,
-            "ganancia": round(gan, 2) if gan is not None else None,
+            "margen_pct":      f"{m * 100:.0f}%",
+            "precio_directo":  pd,
+            "precio_ml":       pm,
+            "cargo_fijo_ml":   cf,
+            "comisiones_ml":   round(com, 2) if com is not None else None,
+            "liquido_ml":      round(liq, 2) if liq is not None else None,
+            "ganancia":        round(gan, 2) if gan is not None else None,
         })
 
     result = {
@@ -326,15 +463,19 @@ def calculate_quote(req: QuoteRequest):
             "c_cad":         round(c_cad, 2),
             "c_extra":       round(c_extra, 2),
         },
-        "c_base":          round(c_base, 2),
-        "c_riesgo":        round(c_riesgo, 2),
-        "precio_directo":  p_dir_safe,
-        "precio_ml":       p_ml_safe,
-        "cf_ml":           cf_ml,
-        "ganancia_directa": _safe(ganancia_directa),
-        "ganancia_ml":     _safe(ganancia_ml),
-        "escenarios":      escenarios,
-        "inputs":          req.model_dump(),
+        "c_base":            round(c_base, 2),
+        "c_riesgo":          round(c_riesgo, 2),
+        "precio_directo":    p_dir_safe,
+        "precio_ml":         p_ml_safe,
+        "precio_directo_iva": p_dir_iva,
+        "precio_ml_iva":     p_ml_iva,
+        "precio_directo_unit": p_dir_unit,
+        "precio_ml_unit":    p_ml_unit,
+        "cf_ml":             cf_ml,
+        "ganancia_directa":  _safe(ganancia_directa),
+        "ganancia_ml":       _safe(ganancia_ml),
+        "escenarios":        escenarios,
+        "inputs":            req.model_dump(),
     }
 
     quote_id = db.save_quote(req.client_name, req.printer_id, req.filament_id, result)
@@ -352,7 +493,7 @@ def approve_quote(req: ApproveRequest):
 @app.post("/api/quote/pdf")
 def generate_pdf(req: PdfRequest):
     pdf_bytes = generate_quote_pdf(req.model_dump())
-    filename  = f"presupuesto_{req.client_name or 'PrintGest'}.pdf"
+    filename  = f"presupuesto_fluidez3d_{req.client_name or 'cliente'}.pdf"
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",
