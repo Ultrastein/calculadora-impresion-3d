@@ -4,7 +4,7 @@ import os
 from typing import Optional
 
 import database as db
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pdf_gen import generate_quote_pdf
@@ -20,6 +20,23 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 db.init_db()
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def _company_from_config() -> dict:
+    """Company data for the PDF, pulled from app_config (with safe defaults)."""
+    cfg = db.get_config()
+    return {
+        "name":         cfg.get("company_name", "Fluidez3d"),
+        "legal":        cfg.get("company_legal", ""),
+        "phone":        cfg.get("company_phone", ""),
+        "email":        cfg.get("company_email", ""),
+        "website":      cfg.get("company_website", ""),
+        "instagram":    cfg.get("company_instagram", ""),
+        "account":      cfg.get("company_account", ""),
+        "condiciones":  cfg.get("company_condiciones", ""),
+        "otros":        cfg.get("company_otros", ""),
+        "validez_dias": cfg.get("company_validez_dias", "10"),
+    }
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -173,6 +190,36 @@ def set_config(data: dict):
     return db.get_config()
 
 
+@app.post("/api/logo")
+async def upload_logo(file: UploadFile = File(...)):
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    if ext not in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
+        raise HTTPException(400, "Formato no soportado. Subí una imagen PNG o JPG.")
+    content = await file.read()
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(400, "La imagen es muy grande (máximo 5 MB).")
+    dest = os.path.join(STATIC_DIR, "logo.png")
+    try:
+        # Normalize any format to PNG so the PDF always reads it correctly.
+        from io import BytesIO
+        from PIL import Image as PILImage
+        img = PILImage.open(BytesIO(content)).convert("RGBA")
+        img.thumbnail((600, 600))
+        img.save(dest, "PNG")
+    except Exception:
+        with open(dest, "wb") as f:
+            f.write(content)
+    return {"ok": True}
+
+
+@app.delete("/api/logo")
+def delete_logo():
+    path = os.path.join(STATIC_DIR, "logo.png")
+    if os.path.exists(path):
+        os.remove(path)
+    return {"ok": True}
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # DASHBOARD
 # ─────────────────────────────────────────────────────────────────────────────
@@ -288,6 +335,8 @@ class PdfRequest(BaseModel):
     precio_ml: float = 0
     precio_directo_iva: float = 0
     precio_venta_seleccionado: float = 0
+    precio_lista: float = 0
+    descuento_pct: float = 0
     modalidad_venta: str = "Venta Directa"
     iva_pct: float = 0
     is_seller: bool = False
@@ -347,6 +396,7 @@ def regenerate_pdf(id: int):
         "items_extra":   inp.get("items_extra", []),
         "costs":         qd.get("costs", {}),
     }
+    data["company"] = _company_from_config()
     pdf_bytes = generate_quote_pdf(data)
     client = row.get("client_name") or "cliente"
     filename = f"presupuesto_fluidez3d_{client}_#{id}.pdf"
@@ -492,7 +542,9 @@ def approve_quote(req: ApproveRequest):
 
 @app.post("/api/quote/pdf")
 def generate_pdf(req: PdfRequest):
-    pdf_bytes = generate_quote_pdf(req.model_dump())
+    data = req.model_dump()
+    data["company"] = _company_from_config()
+    pdf_bytes = generate_quote_pdf(data)
     filename  = f"presupuesto_fluidez3d_{req.client_name or 'cliente'}.pdf"
     return Response(
         content=pdf_bytes,

@@ -484,9 +484,14 @@
           <input type="number" id="pv-custom-val" min="0" step="100" placeholder="Ingresá el precio" oninput="actualizarDisplayPrecio()" />
         </div>
       </div>
+      <div class="field" style="max-width:260px;margin-bottom:16px">
+        <label>🏷️ Descuento (%)</label>
+        <input type="number" id="pv-descuento" min="0" max="100" step="1" value="0" placeholder="0" oninput="actualizarDisplayPrecio()" />
+      </div>
       <div class="pv-display">
         <div>
           <div style="font-size:.68rem;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px" id="pv-modalidad-label">Venta Directa</div>
+          <div style="font-size:.82rem;color:var(--t3);margin-bottom:4px;display:none" id="pv-lista-info"></div>
           <div style="font-size:2.2rem;font-weight:800;color:var(--a2);letter-spacing:-.02em" id="pv-valor">—</div>
           <div style="font-size:.8rem;color:var(--t3);margin-top:4px" id="pv-unit-label"></div>
         </div>
@@ -623,6 +628,33 @@
       <h4>📦 Logística</h4>
       <div class="form-grid">
         <div class="field"><label>Embalaje / Logística ($)</label><input type="number" id="cfg-pack" value="1200" step="100" /></div>
+      </div>
+    </div>
+    <div class="cfg-group" style="grid-column:1/-1">
+      <h4>🧾 Datos de la Empresa (aparecen en el PDF del presupuesto)</h4>
+      <div class="field" style="margin-bottom:16px">
+        <label>Logo de la empresa (PNG o JPG)</label>
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+          <img id="cfg-logo-preview" src="/static/logo.png" onerror="this.style.display='none'" alt="logo" style="width:56px;height:56px;object-fit:contain;background:#2b2b2b;border-radius:8px;padding:5px" />
+          <input type="file" id="cfg-logo-file" accept="image/png,image/jpeg,image/webp" style="display:none" onchange="subirLogo()" />
+          <button class="btn btn-outline btn-sm" type="button" onclick="document.getElementById('cfg-logo-file').click()">📤 Subir / Cambiar logo</button>
+          <button class="btn btn-danger btn-sm" type="button" onclick="borrarLogo()">🗑️ Quitar</button>
+          <span id="cfg-logo-msg" style="font-size:.78rem;color:var(--t3)"></span>
+        </div>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>Nombre de la empresa</label><input type="text" id="cfg-co-name" placeholder="Fluidez3d" /></div>
+        <div class="field"><label>Subtítulo / Razón social</label><input type="text" id="cfg-co-legal" placeholder="Fabricación Aditiva Profesional" /></div>
+        <div class="field"><label>Teléfono</label><input type="text" id="cfg-co-phone" placeholder="(11) 1234-5678" /></div>
+        <div class="field"><label>Email</label><input type="text" id="cfg-co-email" placeholder="hola@fluidez3d.com" /></div>
+        <div class="field"><label>Sitio web</label><input type="text" id="cfg-co-web" placeholder="www.fluidez3d.com" /></div>
+        <div class="field"><label>Instagram</label><input type="text" id="cfg-co-ig" placeholder="@fluidez3d" /></div>
+        <div class="field"><label>Datos de pago / Cuenta</label><input type="text" id="cfg-co-account" placeholder="CBU / Alias / Cuenta" /></div>
+        <div class="field"><label>Validez del presupuesto (días)</label><input type="number" id="cfg-co-validez" value="10" min="1" /></div>
+      </div>
+      <div class="form-grid" style="margin-top:14px">
+        <div class="field"><label>Condiciones de pago</label><textarea id="cfg-co-cond" rows="2" placeholder="Texto que aparece en el PDF..." style="width:100%;font-family:inherit;font-size:.9rem;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text);resize:vertical"></textarea></div>
+        <div class="field"><label>Otros detalles</label><textarea id="cfg-co-otros" rows="2" placeholder="Texto que aparece en el PDF..." style="width:100%;font-family:inherit;font-size:.9rem;padding:8px;border-radius:8px;border:1px solid var(--border);background:var(--bg2);color:var(--text);resize:vertical"></textarea></div>
       </div>
     </div>
   </div>
@@ -1186,11 +1218,12 @@
 
   // ─── PRECIO DE VENTA ───────────────────────────────────────────────────────
   function inicializarPrecioVenta(q) {
-    precioVenta={tipo:'directo',valor:q.precio_directo||0,label:'Venta Directa'};
+    precioVenta={tipo:'directo',valor:q.precio_directo||0,label:'Venta Directa',descuento_pct:0,precio_lista:q.precio_directo||0};
     ['directo','ml','custom'].forEach(t=>{
       const btn=$(`pv-btn-${t}`);if(btn)btn.className='btn '+(t==='directo'?'btn-primary':'btn-outline');
     });
     if($('pv-custom-row'))$('pv-custom-row').style.display='none';
+    if($('pv-descuento'))$('pv-descuento').value=0;
     actualizarDisplayPrecio();
   }
 
@@ -1206,9 +1239,21 @@
   function actualizarDisplayPrecio() {
     if(!S.quote)return;
     const qty=S.quote.inputs.cantidad||1;
-    if(precioVenta.tipo==='directo'){precioVenta.valor=S.quote.precio_directo||0;precioVenta.label='Venta Directa';}
-    else if(precioVenta.tipo==='ml'){precioVenta.valor=S.quote.precio_ml||0;precioVenta.label='Mercado Libre';}
-    else{precioVenta.valor=+(($('pv-custom-val').value))||0;precioVenta.label='Precio Personalizado';}
+    let base;
+    if(precioVenta.tipo==='directo'){base=S.quote.precio_directo||0;precioVenta.label='Venta Directa';}
+    else if(precioVenta.tipo==='ml'){base=S.quote.precio_ml||0;precioVenta.label='Mercado Libre';}
+    else{base=+(($('pv-custom-val').value))||0;precioVenta.label='Precio Personalizado';}
+    const desc=Math.max(0,Math.min(100,parseFloat($('pv-descuento')?.value)||0));
+    precioVenta.descuento_pct=desc;
+    precioVenta.precio_lista=base;
+    precioVenta.valor=base*(1-desc/100);
+    const listaEl=$('pv-lista-info');
+    if(listaEl){
+      if(desc>0){
+        listaEl.style.display='block';
+        listaEl.innerHTML=`Precio lista: <s>${fmtMoney(base)}</s> &nbsp;·&nbsp; Descuento ${desc}%: <strong style="color:#ef4444">−${fmtMoney(base-precioVenta.valor)}</strong>`;
+      } else { listaEl.style.display='none'; }
+    }
     $('pv-valor').textContent=fmtMoney(precioVenta.valor);
     $('pv-modalidad-label').textContent=precioVenta.label;
     const unitEl=$('pv-unit-label');
@@ -1263,6 +1308,8 @@
       precio_ml:q.precio_ml||0,
       precio_directo_iva:q.precio_directo_iva||0,
       precio_venta_seleccionado:precioVenta.valor,
+      precio_lista:precioVenta.precio_lista||precioVenta.valor,
+      descuento_pct:precioVenta.descuento_pct||0,
       modalidad_venta:precioVenta.label,
       iva_pct:ivaPct,
       is_seller:isSeller,
@@ -1507,14 +1554,48 @@
     if(c.c_pack)$('cfg-pack').value=c.c_pack;
     if(c.comision_ml_pct){$('cfg-mlc').value=c.comision_ml_pct;sv('cfg-mlc','cfg-mlc-v',1);}
     if(c.iibb_pct){$('cfg-iibb').value=c.iibb_pct;sv('cfg-iibb','cfg-iibb-v',1);}
+    // Datos de empresa
+    $('cfg-co-name').value=c.company_name||'';
+    $('cfg-co-legal').value=c.company_legal||'';
+    $('cfg-co-phone').value=c.company_phone||'';
+    $('cfg-co-email').value=c.company_email||'';
+    $('cfg-co-web').value=c.company_website||'';
+    $('cfg-co-ig').value=c.company_instagram||'';
+    $('cfg-co-account').value=c.company_account||'';
+    if(c.company_validez_dias)$('cfg-co-validez').value=c.company_validez_dias;
+    $('cfg-co-cond').value=c.company_condiciones||'';
+    $('cfg-co-otros').value=c.company_otros||'';
+    const lp=$('cfg-logo-preview'); if(lp){lp.style.display='';lp.src='/static/logo.png?t='+Date.now();}
   }
 
   async function saveConfig() {
-    const body={monotributo_cuota:$('cfg-mono').value,horas_mensuales:$('cfg-horas').value,p_kwh:$('cfg-kwh').value,s_hora:$('cfg-shora').value,c_pack:$('cfg-pack').value,comision_ml_pct:$('cfg-mlc').value,iibb_pct:$('cfg-iibb').value};
+    const body={monotributo_cuota:$('cfg-mono').value,horas_mensuales:$('cfg-horas').value,p_kwh:$('cfg-kwh').value,s_hora:$('cfg-shora').value,c_pack:$('cfg-pack').value,comision_ml_pct:$('cfg-mlc').value,iibb_pct:$('cfg-iibb').value,
+      company_name:$('cfg-co-name').value,company_legal:$('cfg-co-legal').value,company_phone:$('cfg-co-phone').value,company_email:$('cfg-co-email').value,company_website:$('cfg-co-web').value,company_instagram:$('cfg-co-ig').value,company_account:$('cfg-co-account').value,company_validez_dias:$('cfg-co-validez').value,company_condiciones:$('cfg-co-cond').value,company_otros:$('cfg-co-otros').value};
     try {
       S.config=await api('/api/config',{method:'PUT',body:JSON.stringify(body)});
       showAlert('cfg-alert','✅ Configuración guardada correctamente.',true);
     } catch(e){showAlert('cfg-alert',`❌ ${e.message}`);}
+  }
+
+  async function subirLogo() {
+    const inp=$('cfg-logo-file'); if(!inp.files||!inp.files[0])return;
+    $('cfg-logo-msg').textContent='Subiendo...';
+    const fd=new FormData(); fd.append('file',inp.files[0]);
+    try {
+      const r=await fetch('/api/logo',{method:'POST',body:fd});
+      if(!r.ok){const e=await r.json().catch(()=>({detail:'Error'}));throw new Error(e.detail||'Error');}
+      const lp=$('cfg-logo-preview'); lp.style.display=''; lp.src='/static/logo.png?t='+Date.now();
+      $('cfg-logo-msg').textContent='✅ Logo actualizado. Ya aparece en el PDF.';
+    } catch(e){$('cfg-logo-msg').textContent='❌ '+e.message;}
+    inp.value='';
+  }
+
+  async function borrarLogo() {
+    try {
+      await fetch('/api/logo',{method:'DELETE'});
+      const lp=$('cfg-logo-preview'); lp.style.display='none';
+      $('cfg-logo-msg').textContent='Logo quitado.';
+    } catch(e){$('cfg-logo-msg').textContent='❌ '+e.message;}
   }
 
   // ─── KANBAN ────────────────────────────────────────────────────────────────
