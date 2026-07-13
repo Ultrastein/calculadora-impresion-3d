@@ -18,8 +18,9 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-BASE_DIR  = os.path.dirname(os.path.abspath(__file__))
-LOGO_PATH = os.path.join(BASE_DIR, "static", "logo.png")
+from paths import STATIC_DIR
+
+LOGO_PATH = os.path.join(STATIC_DIR, "logo.png")
 
 # ── Palette (charcoal + yellow) ───────────────────────────────────────────────
 CHARCOAL  = colors.HexColor("#383838")
@@ -34,14 +35,10 @@ LINEGRAY  = colors.HexColor("#d9d9d9")
 WHITE     = colors.white
 
 COST_NAMES = {
-    "c_mat":         "Material (incl. soportes)",
-    "c_elec":        "Energía eléctrica",
-    "c_mano_obra":   "Mano de obra",
-    "c_dep":         "Amortización de equipos",
-    "c_monotributo": "Monotributo",
-    "c_pack":        "Embalaje / Logística",
-    "c_cad":         "Diseño CAD / Ingeniería",
-    "c_extra":       "Costos extras",
+    "material":     "Material (filamento)",
+    "luz":          "Luz / Energía",
+    "desgaste":     "Desgaste de máquina",
+    "margen_error": "Margen de error",
 }
 
 
@@ -239,27 +236,54 @@ def generate_quote_pdf(data: dict) -> bytes:
     story.append(Spacer(1, 0.55 * cm))
 
     # ── 3. ITEMS TABLE ─────────────────────────────────────────────────────────
-    desc_lines = ["Impresión 3D"]
-    spec_bits = " · ".join([b for b in [material, color_mat, brand] if b])
-    if descripcion:
-        desc_lines = [descripcion]
-        if spec_bits:
-            desc_lines.append(f"<font size='7.5' color='#888888'>{spec_bits}</font>")
-    elif spec_bits:
-        desc_lines = [f"Impresión 3D — {spec_bits}"]
-
-    desc_html = "<br/>".join(desc_lines)
-    precio_unit = subtotal / cantidad if cantidad else subtotal
-
     col_w = [1.1 * cm, 8.0 * cm, 3.0 * cm, 2.6 * cm, 3.3 * cm]
     rows = [[
         _p("#", th_s), _p("DESCRIPCIÓN", th_l_s), _p("PRECIO", th_s),
         _p("CANTIDAD", th_s), _p("TOTAL", th_s),
     ]]
-    rows.append([
-        _p("1", td_s), _p(desc_html, td_l_s), _p(_fmt(precio_unit), td_r_s),
-        _p(str(cantidad), td_s), _p(_fmt(subtotal), td_r_s),
-    ])
+
+    piezas = data.get("piezas_desglose") or []
+    # Solo itemizamos por pieza si hay más de una (una sola conserva el look clásico).
+    if len(piezas) > 1:
+        total_costo = sum(float(p.get("costo_total") or 0) for p in piezas) or 1.0
+        acum = 0.0
+        for i, p in enumerate(piezas):
+            cant_p = max(1, int(p.get("cantidad") or 1))
+            # Prorrateo del subtotal (con descuento) según el costo de cada pieza.
+            if i == len(piezas) - 1:
+                linea_total = subtotal - acum          # la última absorbe el redondeo
+            else:
+                linea_total = round(subtotal * float(p.get("costo_total") or 0) / total_costo, 2)
+                acum += linea_total
+            linea_unit = linea_total / cant_p if cant_p else linea_total
+
+            spec = " · ".join([b for b in [p.get("material"), p.get("color"), p.get("brand")] if b])
+            nombre = p.get("nombre") or f"Pieza {i + 1}"
+            desc_html = nombre
+            if spec:
+                desc_html += f"<br/><font size='7.5' color='#888888'>{spec}</font>"
+
+            rows.append([
+                _p(str(i + 1), td_s), _p(desc_html, td_l_s), _p(_fmt(linea_unit), td_r_s),
+                _p(str(cant_p), td_s), _p(_fmt(linea_total), td_r_s),
+            ])
+    else:
+        # Cotización de una sola pieza (o formato viejo): fila única, look clásico.
+        desc_lines = ["Impresión 3D"]
+        spec_bits = " · ".join([b for b in [material, color_mat, brand] if b])
+        if descripcion:
+            desc_lines = [descripcion]
+            if spec_bits:
+                desc_lines.append(f"<font size='7.5' color='#888888'>{spec_bits}</font>")
+        elif spec_bits:
+            desc_lines = [f"Impresión 3D — {spec_bits}"]
+
+        desc_html = "<br/>".join(desc_lines)
+        precio_unit = subtotal / cantidad if cantidad else subtotal
+        rows.append([
+            _p("1", td_s), _p(desc_html, td_l_s), _p(_fmt(precio_unit), td_r_s),
+            _p(str(cantidad), td_s), _p(_fmt(subtotal), td_r_s),
+        ])
 
     items_t = Table(rows, colWidths=col_w)
     items_style = [

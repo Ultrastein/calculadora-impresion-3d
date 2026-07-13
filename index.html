@@ -253,9 +253,40 @@
     .toggle-row{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:.82rem;color:var(--t2)}
     .toggle-row input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
     .toggle-row.active{color:var(--text)}
+    /* TOPBAR (versión + ayuda) */
+    .topbar{position:fixed;top:12px;right:18px;z-index:300;display:flex;align-items:center;gap:10px}
+    .ver-badge{font-size:.68rem;font-weight:700;color:var(--a2);background:var(--bg3);border:1px solid var(--border);border-radius:99px;padding:5px 11px;letter-spacing:.04em}
+    .help-btn{display:flex;align-items:center;gap:7px;padding:7px 13px;border-radius:9px;cursor:pointer;border:1px solid var(--border);background:var(--card);color:var(--t2);font-family:'Inter',sans-serif;font-size:.78rem;font-weight:600}
+    .help-btn:hover{border-color:var(--accent);color:var(--text)}
+    .help-panel{position:absolute;top:46px;right:0;width:390px;max-width:calc(100vw - 40px);max-height:76vh;overflow-y:auto;background:var(--card);border:1px solid var(--border);border-radius:12px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.55);display:none}
+    .help-panel h4{font-size:1rem;color:var(--text);margin-bottom:5px}
+    .help-panel .hp-lead{font-size:.78rem;color:var(--t2);line-height:1.55;margin-bottom:6px}
+    .help-panel .hp-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--border)}
+    .help-panel .hp-sec h5{font-size:.82rem;color:var(--a3);margin-bottom:4px}
+    .help-panel .hp-sec p{font-size:.76rem;color:var(--t2);line-height:1.5}
   </style>
 </head>
 <body>
+
+<div class="topbar">
+  <span class="ver-badge">v2.1.0</span>
+  <div style="position:relative">
+    <button class="help-btn" id="nb-help" onclick="toggleHelp(event)">❓ Cómo funciona</button>
+    <div class="help-panel" id="help-panel">
+      <h4>❓ Cómo funciona Fluidez3d</h4>
+      <p class="hp-lead">Calculá precios de impresión 3D, gestioná materiales y clientes, y llevá el control de tus pedidos. Qué hace cada sección:</p>
+      <div class="hp-sec"><h5>📊 Dashboard</h5><p>Resumen de tu actividad: cotizaciones del mes, ingresos estimados, órdenes activas y filamentos con poco stock. Punto de partida cada día.</p></div>
+      <div class="hp-sec"><h5>🧮 Cotizador</h5><p>El corazón de la app. Elegí la impresora, agregá <strong>una o varias piezas</strong> (cada una con su material, gramos, tiempo y cantidad), sumá insumos/accesorios, ajustá el multiplicador de ganancia y el IVA. Te muestra el costo real, el precio a cobrar y el sugerido para Mercado Libre. Podés exportar el PDF (cliente o interno) y compartir por WhatsApp.</p></div>
+      <div class="hp-sec"><h5>🖨️ Mis Impresoras</h5><p>Cargá tus impresoras con su consumo (W), horas de vida útil y costo. Esos datos autocompletan los gastos fijos al cotizar. Incluye un registro de mantenimiento por máquina.</p></div>
+      <div class="hp-sec"><h5>🎨 Inventario</h5><p>Tus bobinas de filamento: material, color, marca, precio por kg y gramos restantes. Al aprobar una cotización se descuenta el stock usado automáticamente.</p></div>
+      <div class="hp-sec"><h5>👥 Clientes</h5><p>Agenda de clientes con teléfono, email y notas. Al cotizar podés buscarlos y autocompletar.</p></div>
+      <div class="hp-sec"><h5>📜 Historial</h5><p>Todas las cotizaciones guardadas. Podés buscarlas, volver a generar el PDF o eliminarlas.</p></div>
+      <div class="hp-sec"><h5>📋 Órdenes</h5><p>Tablero de trabajos (kanban): pendiente, en proceso y entregado. Al aprobar una cotización se crea una orden acá.</p></div>
+      <div class="hp-sec"><h5>⚙️ Configuración</h5><p>Datos de tu empresa, logo, cuenta de pago y condiciones que aparecen en el PDF. Configuralo una vez y todos los presupuestos salen con tu identidad.</p></div>
+      <div class="hp-sec"><h5>🆕 Novedad v2.1.0</h5><p>Ahora una cotización puede tener <strong>varias piezas distintas</strong>, cada una con su propio filamento y cantidad. El PDF sale detallado pieza por pieza.</p></div>
+    </div>
+  </div>
+</div>
 
 <!-- NAV -->
 <nav>
@@ -318,14 +349,10 @@
 
   <div class="card">
     <h3>📋 Datos del Trabajo</h3>
-    <div class="form-grid" style="grid-template-columns:1fr 1fr 1fr">
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
       <div class="field">
         <label>Impresora</label>
-        <select id="q-printer" onchange="actualizarEstimacion()"></select>
-      </div>
-      <div class="field">
-        <label>Filamento / Bobina</label>
-        <select id="q-filament"></select>
+        <select id="q-printer" onchange="autocompletarFijos()"></select>
       </div>
       <div class="field">
         <label>Nombre del cliente</label>
@@ -341,64 +368,47 @@
     </div>
   </div>
 
-  <div class="two-col">
-    <div class="card">
-      <h3>⚖️ Modelo y Cantidad</h3>
-      <div class="form-grid">
-        <div class="field"><label>Peso modelo (g)</label><input type="number" id="q-wm" value="100" min="0" step="5" oninput="actualizarEstimacion()" /></div>
-        <div class="field"><label>Peso soportes (g)</label><input type="number" id="q-ws" value="20" min="0" step="5" oninput="actualizarEstimacion()" /></div>
-        <div class="field">
-          <label>Desperdicio (%)</label>
-          <div class="srow"><input type="range" id="q-phi" value="10" min="0" max="30" oninput="sv('q-phi','q-phi-v')" /><span class="sval" id="q-phi-v">10%</span></div>
-        </div>
-        <div class="field"><label>Cantidad de unidades</label><input type="number" id="q-cantidad" value="1" min="1" step="1" /></div>
-      </div>
-    </div>
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <h3 style="margin-bottom:0">📦 Accesorios e Ítems Extra</h3>
-        <button class="btn btn-outline btn-sm" onclick="addExtraItem()">+ Agregar Ítem</button>
-      </div>
-      <div id="extra-items-list" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;"></div>
-
-      <h3 style="margin-top:20px">⏱️ Tiempos</h3>
-      <div class="form-grid">
-        <div class="field">
-          <label>Tiempo impresión (h)</label>
-          <div class="srow">
-            <input type="number" id="q-th" value="10" min="0" step="0.5" style="flex:1" />
-            <button class="btn btn-outline btn-sm" onclick="estimarTiempo()" title="Estimar desde peso">⚡</button>
-          </div>
-        </div>
-        <div class="field"><label>Setup / Slicer (h)</label><input type="number" id="q-tsetup" value="0.5" min="0" step="0.1" /></div>
-        <div class="field"><label>Postprocesado (h)</label><input type="number" id="q-tpost" value="0.5" min="0" step="0.1" /></div>
-        <div class="field"><label>Otros costos extra ($)</label><input type="number" id="q-cextra" value="0" min="0" step="100" /></div>
-      </div>
-      <div id="estimacion-box" style="display:none;margin-top:10px" class="infobox">⚡ Tiempo estimado: <strong id="est-tiempo">—</strong> (basado en <span id="est-gph">—</span> g/h de la impresora)</div>
+  <div class="card">
+    <h3>🏭 Gastos fijos <span style="font-size:.72rem;color:var(--t3);font-weight:500">— se autocompletan al elegir la impresora (podés editarlos)</span></h3>
+    <div class="form-grid">
+      <div class="field"><label>Precio del kWh ($)</label><input type="number" id="q-kwh" value="140" min="0" step="5" oninput="actualizarEstimacion()" /></div>
+      <div class="field"><label>Consumo de la impresora (W)</label><input type="number" id="q-watts" value="120" min="0" step="10" oninput="actualizarEstimacion()" /></div>
+      <div class="field"><label>Vida útil de la máquina (h)</label><input type="number" id="q-vida" value="4320" min="1" step="100" oninput="actualizarEstimacion()" /></div>
+      <div class="field"><label>Costo de repuestos ($)</label><input type="number" id="q-repuestos" value="150000" min="0" step="1000" oninput="actualizarEstimacion()" /></div>
+      <div class="field"><label>Margen de error (%)</label><input type="number" id="q-error" value="5" min="0" max="100" step="1" oninput="actualizarEstimacion()" /></div>
     </div>
   </div>
 
   <div class="card">
-    <h3>📈 Estrategia de Precio</h3>
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin-bottom:0">⚙️ Piezas</h3>
+      <button class="btn btn-outline btn-sm" onclick="addPieza()">➕ Agregar pieza</button>
+    </div>
+    <p style="font-size:.75rem;color:var(--t3);margin:8px 0 14px">Agregá cada pieza distinta del pedido. Cada una con su material, gramos, tiempo y cantidad. El total suma todas.</p>
+    <div id="piezas-list" style="display:flex;flex-direction:column;gap:12px;"></div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 style="margin-bottom:0">📦 Insumos / Accesorios</h3>
+      <button class="btn btn-outline btn-sm" onclick="addExtraItem()">+ Agregar Ítem</button>
+    </div>
+    <p style="font-size:.75rem;color:var(--t3);margin:8px 0 12px">A los insumos se les aplica <strong>+30%</strong> automáticamente (no se multiplican por la ganancia) y se suman <strong>una sola vez</strong> al total.</p>
+    <div class="field"><label>Insumos extra ($) — monto directo</label><input type="number" id="q-insumos" value="0" min="0" step="100" oninput="actualizarEstimacion()" /></div>
+    <div id="extra-items-list" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+
+  <div class="card">
+    <h3>📈 Ganancia</h3>
     <div class="form-grid" style="align-items:start">
       <div class="field">
-        <label>Tipo de margen</label>
-        <div class="radio-group">
-          <label class="radio-opt active" id="ro-markup"><input type="radio" name="tipo" value="markup" checked onchange="setRadio('markup')">
-            <div class="rdot"></div>Sobre Costo (Mark-up)
-          </label>
-          <label class="radio-opt" id="ro-margen"><input type="radio" name="tipo" value="margen" onchange="setRadio('margen')">
-            <div class="rdot"></div>Sobre Precio (Margen Bruto)
-          </label>
+        <label>Margen de ganancia (multiplicador)</label>
+        <input type="number" id="q-mult" value="3" min="1" max="20" step="0.5" oninput="actualizarEstimacion()" />
+        <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap">
+          <button class="btn btn-outline btn-sm" type="button" onclick="setMult(3)">Mayorista ×3</button>
+          <button class="btn btn-outline btn-sm" type="button" onclick="setMult(4)">Minorista ×4</button>
+          <button class="btn btn-outline btn-sm" type="button" onclick="setMult(5)">Llaveros ×5</button>
         </div>
-      </div>
-      <div class="field">
-        <label>Margen (%)</label>
-        <input type="number" id="q-margen" value="100" min="0" max="500" step="5" />
-      </div>
-      <div class="field">
-        <label>Tasa de fallos (%)</label>
-        <div class="srow"><input type="range" id="q-falla" value="10" min="0" max="50" oninput="sv('q-falla','q-falla-v')" /><span class="sval" id="q-falla-v">10%</span></div>
       </div>
       <div class="field">
         <label>IVA</label>
@@ -410,6 +420,10 @@
           <div class="srow"><input type="range" id="q-iva-pct" min="1" max="27" step="1" value="21" oninput="sv('q-iva-pct','q-iva-v',0)" /><span class="sval" id="q-iva-v">21%</span></div>
         </div>
       </div>
+      <div class="field">
+        <label>Vista rápida</label>
+        <div id="estimacion-box" class="infobox" style="margin-top:0">TOTAL: <strong id="est-total">—</strong> · ML: <strong id="est-ml">—</strong></div>
+      </div>
     </div>
   </div>
 
@@ -417,35 +431,22 @@
     <button class="btn btn-primary" onclick="calcular()" style="font-size:.9rem;padding:12px 28px">🚀 Calcular Cotización</button>
   </div>
 
-  <!-- CAD SECTION -->
-  <div class="card">
-    <button class="cad-toggle" onclick="toggleCad()">
-      <span id="cad-arrow">▶</span> 📍 Incluir Módulo de Diseño CAD / Ingeniería
-      <span class="badge badge-green" style="margin-left:4px">Opcional</span>
-    </button>
-    <div class="cad-body" id="cad-body">
-      <div class="form-grid">
-        <div class="field"><label>Tiempo de diseño (horas)</label><input type="number" id="q-tcad" value="0" min="0" step="0.5" /></div>
-        <div class="field">
-          <label>Tarifa hora CAD / Ingeniería ($)</label>
-          <select id="q-rate-cad-preset" onchange="applyRatePreset()">
-            <option value="">Personalizado...</option>
-            <option value="10000">Jr. CAD Operator — $10.000/h</option>
-            <option value="18000">Sr. CAD Designer — $18.000/h</option>
-            <option value="30000">Ingeniero Sr. — $30.000/h</option>
-            <option value="45000">Ing. SolidWorks / Fusion 360 — $45.000/h</option>
-          </select>
-        </div>
-        <div class="field"><label>Tarifa final ($/h)</label><input type="number" id="q-rate-cad" value="0" min="0" step="500" /></div>
-      </div>
-    </div>
-  </div>
-
   <!-- RESULTS -->
   <div id="results" style="display:none;flex-direction:column;gap:22px">
     <div class="metric-row-3" id="res-metrics"></div>
     <div id="res-cantidad-info" style="display:none" class="infobox"></div>
     <div id="res-iva-info" style="display:none" class="infobox"></div>
+    <div id="res-piezas-wrap" style="display:none">
+      <div class="sec-title">🧩 Desglose por pieza</div>
+      <div style="margin-top:12px" class="tbl-wrap">
+        <table>
+          <thead><tr>
+            <th>Pieza</th><th>Material</th><th>Cant.</th><th>Gramos</th><th>Costo unit.</th><th>Subtotal</th>
+          </tr></thead>
+          <tbody id="res-piezas"></tbody>
+        </table>
+      </div>
+    </div>
     <div class="two-col">
       <div class="card">
         <h3>📊 Distribución de Costos</h3>
@@ -457,12 +458,11 @@
       </div>
     </div>
     <div>
-      <div class="sec-title">📈 Escenarios de Márgenes</div>
+      <div class="sec-title">📈 Escenarios por multiplicador</div>
       <div style="margin-top:12px" class="tbl-wrap">
         <table>
           <thead><tr>
-            <th>Margen</th><th>Venta Directa</th><th>Venta M.Libre</th>
-            <th>Cargo Fijo ML</th><th>Comisiones+IIBB</th><th>Neto ML</th><th>Ganancia Pura</th>
+            <th>Multiplicador</th><th>TOTAL a cobrar</th><th>Precio MercadoLibre</th>
           </tr></thead>
           <tbody id="res-escenarios"></tbody>
         </table>
@@ -834,9 +834,11 @@
                orders:[], clients:[], cad_open:false };
   let pieChart = null;
   let extraItems = [];
+  const nuevaPieza = () => ({nombre:'',filament_id:0,precio_filamento:0,horas:0,minutos:0,gramos:0,cantidad:1});
+  let piezas = [nuevaPieza()];
   let precioVenta = { tipo:'directo', valor:0, label:'Venta Directa' };
   const COLORS = ['#6c63ff','#38bdf8','#fbbf24','#22d3a0','#f87171','#a78bfa','#f472b6','#cbd5e1'];
-  const CLABELS = ['Material','Energía','Mano de Obra','Amortización','Monotributo','Embalaje','CAD/Diseño','Extras'];
+  const CLABELS = ['Material','Luz','Desgaste','Margen error','Insumos'];
 
   // ─── UTILS ─────────────────────────────────────────────────────────────────
   const $ = id => document.getElementById(id);
@@ -852,7 +854,7 @@
     el.innerHTML=msg?`<div class="alert${ok?'':' alert-err'}">${msg}</div>`:'';
   }
   function sv(rangeId,valId,dec=0){$(valId).textContent=parseFloat($(rangeId).value).toFixed(dec)+'%';}
-  function setRadio(v){S.tipoMargen=v;$('ro-markup').classList.toggle('active',v==='markup');$('ro-margen').classList.toggle('active',v==='margen');}
+  function setRadio(v){S.tipoMargen=v;}
   function closeModal(id){$(id).classList.remove('open');}
   function openModal(id){$(id).classList.add('open');}
   function closeOnBack(e,id){if(e.target.id===id)closeModal(id);}
@@ -880,18 +882,15 @@
     ]);
     loadDropdowns();
     renderExtraItems();
+    renderPiezas();
   }
 
   function loadDropdowns() {
     const ps=$('q-printer'); ps.innerHTML='';
     S.printers.forEach(p=>ps.insertAdjacentHTML('beforeend',`<option value="${p.id}">${p.name} (${p.watts}W)</option>`));
-    const fs=$('q-filament'); fs.innerHTML='';
-    S.filaments.forEach(f=>fs.insertAdjacentHTML('beforeend',
-      `<option value="${f.id}">${f.material} · ${f.color} — ${f.weight_remaining}g (${f.brand})</option>`));
-    if(S.config.falla_pct){$('q-falla').value=S.config.falla_pct;sv('q-falla','q-falla-v');}
-    if(S.config.margen_base_pct){$('q-margen').value=S.config.margen_base_pct;}
-    if(S.config.tipo_margen){setRadio(S.config.tipo_margen);}
-    actualizarEstimacion();
+    if(S.config && S.config.p_kwh)$('q-kwh').value=S.config.p_kwh;
+    autocompletarFijos();
+    renderPiezas();
   }
 
   // ─── DASHBOARD ─────────────────────────────────────────────────────────────
@@ -1051,17 +1050,68 @@
     openModal('modal-confirm');
   }
 
-  // ─── CAD ───────────────────────────────────────────────────────────────────
-  function toggleCad() {
-    S.cad_open=!S.cad_open;
-    $('cad-body').classList.toggle('open',S.cad_open);
-    $('cad-arrow').textContent=S.cad_open?'▼':'▶';
-    if(!S.cad_open){$('q-tcad').value=0;$('q-rate-cad').value=0;}
+  // ─── AUTOCOMPLETAR GASTOS FIJOS (desde la impresora, editable) ──────────────
+  function autocompletarFijos() {
+    const pid=parseInt($('q-printer')?.value)||0;
+    const printer=S.printers.find(p=>p.id===pid);
+    if(printer){
+      if(printer.watts!=null)$('q-watts').value=printer.watts;
+      if(printer.useful_hours!=null)$('q-vida').value=printer.useful_hours;
+      if(printer.cost_purchase!=null)$('q-repuestos').value=printer.cost_purchase;
+    }
+    actualizarEstimacion();
   }
-  function applyRatePreset() {
-    const v=$('q-rate-cad-preset').value;
-    if(v)$('q-rate-cad').value=v;
+
+  // ─── PIEZAS (lista dinámica) ───────────────────────────────────────────────
+  function filamentOptions(selId){
+    return S.filaments.map(f=>
+      `<option value="${f.id}" ${f.id===selId?'selected':''}>${f.material} · ${f.color} — ${f.weight_remaining}g (${f.brand})</option>`
+    ).join('');
   }
+  function addPieza(){ piezas.push(nuevaPieza()); renderPiezas(); actualizarEstimacion(); }
+  function removePieza(i){ piezas.splice(i,1); if(!piezas.length)piezas.push(nuevaPieza()); renderPiezas(); actualizarEstimacion(); }
+  function updatePieza(i,field,val){ piezas[i][field]=val; actualizarEstimacion(); }
+  function onPiezaFilament(i,val){
+    const fid=parseInt(val)||0;
+    piezas[i].filament_id=fid;
+    const fil=S.filaments.find(f=>f.id===fid);
+    if(fil && fil.price_per_kg!=null) piezas[i].precio_filamento=fil.price_per_kg;
+    renderPiezas(); actualizarEstimacion();
+  }
+  function renderPiezas(){
+    const c=$('piezas-list'); if(!c)return;
+    c.innerHTML=piezas.map((p,i)=>`
+      <div style="border:1px solid var(--border);border-radius:10px;padding:14px;background:var(--bg2)">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+          <strong style="font-size:.78rem;color:var(--t2);text-transform:uppercase;letter-spacing:.05em">🧩 Pieza ${i+1}</strong>
+          ${piezas.length>1?`<button class="btn btn-danger btn-sm" onclick="removePieza(${i})">✕ Quitar</button>`:''}
+        </div>
+        <div class="form-grid" style="grid-template-columns:2fr 1fr">
+          <div class="field"><label>¿Qué es? (descripción)</label><input type="text" placeholder="Ej: Base de lámpara" value="${(p.nombre||'').replace(/"/g,'&quot;')}" onchange="updatePieza(${i},'nombre',this.value)" /></div>
+          <div class="field"><label>Filamento</label><select onchange="onPiezaFilament(${i},this.value)"><option value="0">— Elegir bobina —</option>${filamentOptions(p.filament_id)}</select></div>
+        </div>
+        <div class="form-grid" style="grid-template-columns:repeat(5,1fr);margin-top:10px">
+          <div class="field"><label>$/kg</label><input type="number" min="0" step="500" value="${p.precio_filamento||0}" oninput="updatePieza(${i},'precio_filamento',+this.value)" /></div>
+          <div class="field"><label>Gramos</label><input type="number" min="0" step="5" value="${p.gramos||0}" oninput="updatePieza(${i},'gramos',+this.value)" /></div>
+          <div class="field"><label>Horas</label><input type="number" min="0" step="0.5" value="${p.horas||0}" oninput="updatePieza(${i},'horas',+this.value)" /></div>
+          <div class="field"><label>Minutos</label><input type="number" min="0" step="5" value="${p.minutos||0}" oninput="updatePieza(${i},'minutos',+this.value)" /></div>
+          <div class="field"><label>Cantidad</label><input type="number" min="1" step="1" value="${p.cantidad||1}" oninput="updatePieza(${i},'cantidad',Math.max(1,parseInt(this.value)||1))" /></div>
+        </div>
+      </div>`).join('');
+  }
+  function setMult(m){ $('q-mult').value=m; actualizarEstimacion(); }
+
+  // ─── AYUDA (desplegable "Cómo funciona") ───────────────────────────────────
+  function toggleHelp(e){
+    if(e)e.stopPropagation();
+    const el=$('help-panel'); if(!el)return;
+    el.style.display=el.style.display==='block'?'none':'block';
+  }
+  document.addEventListener('click',(e)=>{
+    const el=$('help-panel');
+    if(el && el.style.display==='block' && !el.contains(e.target) && !e.target.closest('#nb-help'))
+      el.style.display='none';
+  });
 
   // ─── IVA ───────────────────────────────────────────────────────────────────
   function toggleIVA() {
@@ -1070,34 +1120,34 @@
     $('iva-toggle-row').classList.toggle('active',on);
   }
 
-  // ─── AUTO-TIEMPO ───────────────────────────────────────────────────────────
-  function actualizarEstimacion() {
-    const pid=parseInt($('q-printer')?.value);
-    const printer=S.printers.find(p=>p.id===pid);
-    const wm=parseFloat($('q-wm')?.value)||0;
-    const ws=parseFloat($('q-ws')?.value)||0;
-    const total=wm+ws;
-    const gph=printer?.grams_per_hour||30;
-    const est=total/gph;
-    const box=$('estimacion-box');
-    if(box){
-      $('est-tiempo').textContent=est>0?`${est.toFixed(1)} h`:'—';
-      $('est-gph').textContent=`${gph} g/h`;
-      box.style.display=total>0?'block':'none';
-    }
+  // ─── CÁLCULO EREXIT (espejo del backend, para vista rápida) ─────────────────
+  function calcErexit() {
+    const kwh=+$('q-kwh').value||0;
+    const w=+$('q-watts').value||0;
+    const vida=(+$('q-vida').value)||1;
+    const rep=+$('q-repuestos').value||0;
+    const errPct=+$('q-error').value||0;
+    const insumos=+$('q-insumos').value||0;
+    const items=extraItems.reduce((s,i)=>s+(+i.qty||0)*(+i.price||0),0);
+    const mult=+$('q-mult').value||1;
+    let material=0,luz=0,desgaste=0,error=0,costo=0,units=0;
+    piezas.forEach(p=>{
+      const cant=Math.max(1,parseInt(p.cantidad)||1);
+      const t=(+p.horas||0)+(+p.minutos||0)/60;
+      const m=(+p.gramos||0)/1000*(+p.precio_filamento||0);
+      const l=t*(w/1000)*kwh, d=rep/vida*t;
+      const e=errPct/100*(m+l+d);
+      const c=m+l+d+e;
+      material+=m*cant; luz+=l*cant; desgaste+=d*cant; error+=e*cant; costo+=c*cant; units+=cant;
+    });
+    const insumos30=(insumos+items)*1.30;   // se suma una sola vez
+    return {q:units, material, luz, desgaste, error, costo, insumos30,
+      total:costo*mult+insumos30, ml:costo*(mult+0.8)+insumos30};
   }
-
-  function estimarTiempo() {
-    const pid=parseInt($('q-printer').value);
-    const printer=S.printers.find(p=>p.id===pid);
-    if(!printer||!printer.grams_per_hour){alert('Configurá la velocidad (g/h) de la impresora primero.');return;}
-    const wm=parseFloat($('q-wm').value)||0;
-    const ws=parseFloat($('q-ws').value)||0;
-    const total=wm+ws;
-    if(!total){alert('Ingresá el peso del modelo primero.');return;}
-    const est=total/printer.grams_per_hour;
-    $('q-th').value=Math.round(est*10)/10;
-    showAlert('q-alert',`⚡ Tiempo estimado: <strong>${est.toFixed(1)} h</strong> basado en ${printer.grams_per_hour} g/h de ${printer.name}`,true);
+  function actualizarEstimacion() {
+    const r=calcErexit();
+    if($('est-total'))$('est-total').textContent=fmtMoney(r.total);
+    if($('est-ml'))$('est-ml').textContent=fmtMoney(r.ml);
   }
 
   // ─── EXTRAS ────────────────────────────────────────────────────────────────
@@ -1119,29 +1169,32 @@
   // ─── COTIZADOR ─────────────────────────────────────────────────────────────
   async function calcular() {
     showAlert('q-alert','');
-    const pid=parseInt($('q-printer').value);
-    const fid=parseInt($('q-filament').value);
-    if(!pid||!fid){showAlert('q-alert','Seleccioná una impresora y un filamento.');return;}
+    const hayPieza=piezas.some(p=>(+p.gramos||0)>0 || (+p.horas||0)>0 || (+p.minutos||0)>0);
+    if(!hayPieza){showAlert('q-alert','Agregá al menos una pieza con gramos u horas de impresión.');return;}
     const ivaOn=$('q-iva').checked;
     const ivaPct=ivaOn?(parseFloat($('q-iva-pct').value)||21):0;
     const body={
       client_name:$('q-client').value||'',
-      printer_id:pid, filament_id:fid,
-      w_modelo:+$('q-wm').value||0,
-      w_soporte:+$('q-ws').value||0,
-      t_h:+$('q-th').value||0,
-      t_setup:+$('q-tsetup').value||0,
-      t_post:+$('q-tpost').value||0,
-      costo_extra:+$('q-cextra').value||0,
+      printer_id:parseInt($('q-printer').value)||0,
+      descripcion:$('q-descripcion').value.trim(),
+      precio_kwh:+$('q-kwh').value||0,
+      consumo_w:+$('q-watts').value||0,
+      vida_util_horas:(+$('q-vida').value)||1,
+      costo_repuestos:+$('q-repuestos').value||0,
+      margen_error_pct:+$('q-error').value||0,
+      piezas:piezas.map(p=>({
+        nombre:(p.nombre||'').trim(),
+        filament_id:p.filament_id||0,
+        precio_filamento:+p.precio_filamento||0,
+        horas:+p.horas||0,
+        minutos:+p.minutos||0,
+        gramos:+p.gramos||0,
+        cantidad:Math.max(1,parseInt(p.cantidad)||1),
+      })),
+      insumos_extra:+$('q-insumos').value||0,
       items_extra:extraItems.filter(i=>i.name.trim()!==''),
-      phi_pct:+$('q-phi').value||0,
-      falla_pct:+$('q-falla').value||0,
-      margen_base_pct:+$('q-margen').value||0,
-      tipo_margen:S.tipoMargen,
-      cantidad:Math.max(1,parseInt($('q-cantidad').value)||1),
+      multiplicador:+$('q-mult').value||1,
       iva_pct:ivaPct,
-      t_cad:S.cad_open?(+$('q-tcad').value||0):0,
-      rate_cad:S.cad_open?(+$('q-rate-cad').value||0):0,
     };
     try {
       S.quote=await api('/api/quote',{method:'POST',body:JSON.stringify(body)});
@@ -1152,33 +1205,48 @@
   }
 
   function renderResults(q) {
-    const qty=q.inputs.cantidad||1;
+    const desglose=q.piezas_desglose||[];
+    const qty=q.total_unidades||q.inputs.cantidad||1;
     const ivaOn=q.inputs.iva_pct>0;
+    const mult=q.multiplicador||1;
 
     $('res-metrics').innerHTML=`
-      <div class="metric"><div class="mlabel">📉 Costo Real (con riesgo)</div><div class="mval">${fmtMoney(q.c_riesgo)}</div><div class="msub">${qty>1?`${qty} unidades`:'Incluye contingencia'}</div></div>
-      <div class="metric"><div class="mlabel">💸 Venta Directa</div><div class="mval">${q.precio_directo?fmtMoney(q.precio_directo):'Error margen'}</div><div class="msub">Ganancia: <strong>${fmtMoney(q.ganancia_directa)}</strong></div></div>
-      <div class="metric"><div class="mlabel">🛒 Mercado Libre</div><div class="mval">${q.precio_ml?fmtMoney(q.precio_ml):'Comisión excedida'}</div><div class="msub">Cargo fijo $${fmt(q.cf_ml)}</div></div>`;
+      <div class="metric"><div class="mlabel">📉 Costo total (sin insumos)</div><div class="mval">${fmtMoney(q.costo_total)}</div><div class="msub">${desglose.length>1?`${desglose.length} piezas · ${qty} unidades`:(qty>1?`${qty} unidades`:'Material + luz + desgaste + error')}</div></div>
+      <div class="metric"><div class="mlabel">💸 TOTAL a cobrar (×${mult})</div><div class="mval">${fmtMoney(q.total_cobrar)}</div><div class="msub">Ganancia: <strong>${fmtMoney(q.ganancia_directa)}</strong></div></div>
+      <div class="metric"><div class="mlabel">🛒 Precio MercadoLibre</div><div class="mval">${fmtMoney(q.precio_ml)}</div><div class="msub">×${(mult+0.8).toFixed(1)} (absorbe comisión)</div></div>`;
+
+    // Desglose por pieza (solo si hay más de una)
+    const pzWrap=$('res-piezas-wrap');
+    if(desglose.length>1){
+      pzWrap.style.display='block';
+      $('res-piezas').innerHTML=desglose.map((p,i)=>`<tr>
+        <td class="td-acc">${p.nombre||('Pieza '+(i+1))}</td>
+        <td>${[p.material,p.color].filter(Boolean).join(' · ')||'—'}</td>
+        <td>${p.cantidad}</td>
+        <td>${p.gramos_total} g</td>
+        <td>${fmtMoney(p.costo_unit)}</td>
+        <td>${fmtMoney(p.costo_total)}</td>
+      </tr>`).join('');
+    } else { pzWrap.style.display='none'; }
 
     // Cantidad info
     const cantBox=$('res-cantidad-info');
     if(qty>1){
       cantBox.style.display='block';
-      cantBox.innerHTML=`📦 Cotización para <strong>${qty} unidades</strong>. Precio por unidad: Directa → <strong>${fmtMoney(q.precio_directo_unit)}</strong> · ML → <strong>${fmtMoney(q.precio_ml_unit)}</strong>`;
+      cantBox.innerHTML=`📦 Cotización para <strong>${qty} unidades</strong>${desglose.length>1?` en <strong>${desglose.length} piezas</strong>`:''}. Precio promedio por unidad: TOTAL → <strong>${fmtMoney(q.precio_directo_unit)}</strong> · ML → <strong>${fmtMoney(q.precio_ml_unit)}</strong>`;
     } else {cantBox.style.display='none';}
 
     // IVA info
     const ivaBox=$('res-iva-info');
     if(ivaOn){
       ivaBox.style.display='block';
-      ivaBox.innerHTML=`💼 Con <strong>IVA ${q.inputs.iva_pct}%</strong>: Directa → <strong>${fmtMoney(q.precio_directo_iva)}</strong> · ML → <strong>${fmtMoney(q.precio_ml_iva)}</strong>`;
+      ivaBox.innerHTML=`💼 Con <strong>IVA ${q.inputs.iva_pct}%</strong>: TOTAL → <strong>${fmtMoney(q.precio_directo_iva)}</strong> · ML → <strong>${fmtMoney(q.precio_ml_iva)}</strong>`;
     } else {ivaBox.style.display='none';}
 
     // Chart
-    const cv=[q.costs.c_mat,q.costs.c_elec,q.costs.c_mano_obra,q.costs.c_dep,q.costs.c_monotributo,q.costs.c_pack];
-    const cl=[...CLABELS];const cc=[...COLORS];
-    if(q.costs.c_cad>0){cv.push(q.costs.c_cad);cc.push('#f472b6');cl.push('Diseño CAD');}
-    if(q.costs.c_extra>0){cv.push(q.costs.c_extra);cc.push('#cbd5e1');cl.push('Extras');}
+    const cv=[q.costs.material,q.costs.luz,q.costs.desgaste,q.costs.margen_error];
+    const cl=['Material','Luz','Desgaste','Margen error'];const cc=[...COLORS];
+    if(q.costs.insumos>0){cv.push(q.costs.insumos);cl.push('Insumos (+30%)');}
     if(pieChart)pieChart.destroy();
     pieChart=new Chart($('pieChart').getContext('2d'),{
       type:'doughnut',
@@ -1190,27 +1258,22 @@
     });
 
     // Detail
-    const dnames=['Material (incl. soportes)','Energía','Mano de Obra','Amortización','Monotributo','Embalaje'];
-    const dkeys=['c_mat','c_elec','c_mano_obra','c_dep','c_monotributo','c_pack'];
     let det='';
-    dkeys.forEach((k,i)=>{det+=`<div class="drow"><span class="dl"><span class="dot" style="background:${COLORS[i]}"></span>${dnames[i]}</span><span class="dv">${fmtMoney(q.costs[k])}</span></div>`;});
-    if(q.costs.c_cad>0) det+=`<div class="drow" style="border-color:#f472b644"><span class="dl"><span class="dot" style="background:#f472b6"></span>Diseño CAD</span><span class="dv" style="color:#f472b6">${fmtMoney(q.costs.c_cad)}</span></div>`;
-    if(q.costs.c_extra>0) det+=`<div class="drow"><span class="dl"><span class="dot" style="background:#cbd5e1"></span>Extras / Accesorios</span><span class="dv">${fmtMoney(q.costs.c_extra)}</span></div>`;
-    const contingencia=q.c_riesgo-q.c_base;
-    const cph=q.inputs.t_h>0?q.c_riesgo/q.inputs.t_h:0;
-    det+=`<div class="sum-row"><span class="sl">Subtotal Base</span><span>${fmtMoney(q.c_base)}</span></div>
-          <div class="sum-row"><span class="sl">Contingencia (${q.inputs.falla_pct}%)</span><span>${fmtMoney(contingencia)}</span></div>
-          <div class="sum-row hi"><span class="sl">Costo Real Operacional</span><span class="sv">${fmtMoney(q.c_riesgo)}</span></div>
-          <div class="infobox">💡 Costo por hora de impresión efectiva: <strong>${fmtMoney(cph)}</strong></div>`;
+    det+=`<div class="drow"><span class="dl"><span class="dot" style="background:${COLORS[0]}"></span>Precio material</span><span class="dv">${fmtMoney(q.precio_material)}</span></div>`;
+    det+=`<div class="drow"><span class="dl"><span class="dot" style="background:${COLORS[1]}"></span>Precio luz</span><span class="dv">${fmtMoney(q.precio_luz)}</span></div>`;
+    det+=`<div class="drow"><span class="dl"><span class="dot" style="background:${COLORS[2]}"></span>Desgaste máquina</span><span class="dv">${fmtMoney(q.desgaste)}</span></div>`;
+    det+=`<div class="drow"><span class="dl"><span class="dot" style="background:${COLORS[3]}"></span>Margen de error</span><span class="dv">${fmtMoney(q.margen_error)}</span></div>`;
+    det+=`<div class="sum-row hi"><span class="sl">Costo total (sin insumos)</span><span class="sv">${fmtMoney(q.costo_total)}</span></div>`;
+    if(q.insumos_30>0) det+=`<div class="sum-row"><span class="sl">Insumos (+30%)</span><span>${fmtMoney(q.insumos_30)}</span></div>`;
+    det+=`<div class="sum-row hi"><span class="sl">TOTAL a cobrar</span><span class="sv">${fmtMoney(q.total_cobrar)}</span></div>
+          <div class="infobox">🛒 Precio sugerido MercadoLibre: <strong>${fmtMoney(q.precio_ml)}</strong></div>`;
     $('res-detail').innerHTML=det;
 
-    // Escenarios
-    $('res-escenarios').innerHTML=q.escenarios.map(e=>`<tr>
-      <td class="td-acc">${e.margen_pct}</td>
-      <td>${fmtMoney(e.precio_directo)}</td><td>${fmtMoney(e.precio_ml)}</td>
-      <td>$${fmt(e.cargo_fijo_ml)}</td><td>${fmtMoney(e.comisiones_ml)}</td>
-      <td>${fmtMoney(e.liquido_ml)}</td>
-      <td class="${e.ganancia>0?'td-g':'td-r'}">${fmtMoney(e.ganancia)}</td>
+    // Escenarios (por multiplicador)
+    $('res-escenarios').innerHTML=(q.escenarios||[]).map(e=>`<tr>
+      <td class="td-acc">×${e.multiplicador}</td>
+      <td>${fmtMoney(e.total)}</td>
+      <td>${fmtMoney(e.ml)}</td>
     </tr>`).join('');
 
     inicializarPrecioVenta(q);
@@ -1238,7 +1301,7 @@
 
   function actualizarDisplayPrecio() {
     if(!S.quote)return;
-    const qty=S.quote.inputs.cantidad||1;
+    const qty=S.quote.total_unidades||S.quote.inputs.cantidad||1;
     let base;
     if(precioVenta.tipo==='directo'){base=S.quote.precio_directo||0;precioVenta.label='Venta Directa';}
     else if(precioVenta.tipo==='ml'){base=S.quote.precio_ml||0;precioVenta.label='Mercado Libre';}
@@ -1264,21 +1327,27 @@
   // ─── APROBAR ───────────────────────────────────────────────────────────────
   async function aprobarCotizacion() {
     if(!S.quote){alert('Calculá primero una cotización.');return;}
-    const w=(S.quote.inputs.w_modelo||0)+(S.quote.inputs.w_soporte||0);
-    const wTotal=w*(S.quote.inputs.cantidad||1);
-    const fn=S.quote.filament;
+    const q=S.quote, fn=q.filament, p=q.printer;
+    const desglose=q.piezas_desglose||[];
+    const wTotal=desglose.reduce((s,x)=>s+(x.gramos_total||0),0);
+    // Descuento por bobina (piezas con filamento elegido).
+    const deductions=desglose.filter(x=>x.filament_id).map(x=>({filament_id:x.filament_id,weight:x.gramos_total||0}));
+    const nBobinas=new Set(deductions.map(d=>d.filament_id)).size;
     $('mc-title').textContent='✅ Aprobar Cotización';
-    $('mc-body').innerHTML=`¿Confirmás la aprobación? Se descontarán <strong>${wTotal}g</strong> de la bobina <strong>${fn.material} ${fn.color} (${fn.brand})</strong> y se creará una orden de trabajo.`;
+    $('mc-body').innerHTML=nBobinas>0
+      ? `¿Confirmás la aprobación? Se descontarán <strong>${wTotal.toFixed(0)}g</strong> de ${nBobinas>1?`<strong>${nBobinas} bobinas</strong>`:'la bobina correspondiente'} y se creará una orden de trabajo.`
+      : `¿Confirmás la aprobación? Se creará una orden de trabajo. <em>(Sin filamento seleccionado: no se descuenta stock.)</em>`;
     $('mc-ok').onclick=async()=>{
       try {
-        await api('/api/quote/approve',{method:'POST',body:JSON.stringify({quote_id:S.quote.quote_id,filament_id:fn.id,weight_to_deduct:wTotal})});
+        await api('/api/quote/approve',{method:'POST',body:JSON.stringify({quote_id:q.quote_id,deductions})});
+        const matResumen=desglose.length>1?'Varios materiales':(fn?`${fn.brand} · ${fn.material} ${fn.color}`:(q.inputs.descripcion||''));
         const orderBody={
-          quote_id:S.quote.quote_id,
-          client_name:$('q-client').value||S.quote.inputs.client_name||'Sin especificar',
-          printer_name:S.quote.printer.name,
-          material:fn.material, color:fn.color,
-          weight:wTotal, price_directo:S.quote.precio_directo||0, price_ml:S.quote.precio_ml||0,
-          notes:`${fn.brand} · ${fn.material} ${fn.color}`,
+          quote_id:q.quote_id,
+          client_name:$('q-client').value||q.inputs.client_name||'Sin especificar',
+          printer_name:p?p.name:'',
+          material:fn?fn.material:'', color:fn?fn.color:'',
+          weight:wTotal, price_directo:q.precio_directo||0, price_ml:q.precio_ml||0,
+          notes:matResumen,
         };
         await api('/api/orders',{method:'POST',body:JSON.stringify(orderBody)});
         closeModal('modal-confirm');
@@ -1293,17 +1362,20 @@
   async function exportarPDF(isSeller=false) {
     if(!S.quote){alert('Calculá primero una cotización.');return;}
     const q=S.quote,f=q.filament,p=q.printer;
+    const desglose=q.piezas_desglose||[];
+    const wTotal=desglose.reduce((s,x)=>s+(x.gramos_total||0),0);
+    const hTotal=desglose.reduce((s,x)=>s+((+x.horas||0)+(+x.minutos||0)/60)*(x.cantidad||1),0);
     const ivaOn=$('q-iva').checked;
     const ivaPct=ivaOn?(parseFloat($('q-iva-pct').value)||21):0;
     const body={
       quote_id:q.quote_id,
       client_name:$('q-client').value||'Cliente',
-      printer_name:p.name,
-      material:f.material, brand:f.brand, color:f.color,
-      w_modelo:q.inputs.w_modelo||0,
-      t_h:q.inputs.t_h||0,
+      printer_name:p?p.name:'',
+      material:f?f.material:'', brand:f?f.brand:'', color:f?f.color:'',
+      w_modelo:wTotal,
+      t_h:hTotal,
       descripcion:$('q-descripcion').value.trim(),
-      cantidad:q.inputs.cantidad||1,
+      cantidad:q.total_unidades||1,
       precio_directo:q.precio_directo||0,
       precio_ml:q.precio_ml||0,
       precio_directo_iva:q.precio_directo_iva||0,
@@ -1319,6 +1391,7 @@
       ganancia_ml:q.ganancia_ml||0,
       items_extra:q.inputs.items_extra||[],
       costs:q.costs||{},
+      piezas_desglose:desglose,
     };
     try {
       const r=await fetch('/api/quote/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
@@ -1336,22 +1409,28 @@
   function compartirWhatsApp() {
     if(!S.quote){alert('Calculá primero una cotización.');return;}
     const q=S.quote,f=q.filament;
-    const qty=q.inputs.cantidad||1;
+    const desglose=q.piezas_desglose||[];
+    const qty=q.total_unidades||1;
     const client=$('q-client').value||'';
     const desc=$('q-descripcion').value.trim();
     const ivaOn=$('q-iva').checked;
     const ivaPct=ivaOn?(parseFloat($('q-iva-pct').value)||21):0;
     const precioMostrar=precioVenta.valor;
     const precioConIva=ivaOn?(precioMostrar*(1+ivaPct/100)):0;
+    const hTotal=desglose.reduce((s,x)=>s+((+x.horas||0)+(+x.minutos||0)/60)*(x.cantidad||1),0);
 
     let msg=`*Presupuesto Fluidez3d* 🖨️\n`;
     if(client) msg+=`Cliente: ${client}\n`;
     if(desc) msg+=`Trabajo: ${desc}\n`;
-    msg+=`Material: ${f.material} ${f.color} (${f.brand})\n`;
-    if(qty>1) msg+=`Cantidad: ${qty} unidades\n`;
-    msg+=`Tiempo estimado: ${q.inputs.t_h} h\n\n`;
+    if(desglose.length>1){
+      msg+=`\nDetalle:\n`;
+      desglose.forEach((x,i)=>{ msg+=`• ${x.nombre||('Pieza '+(i+1))} ×${x.cantidad}${x.material?` (${x.material} ${x.color})`:''}\n`; });
+      msg+=`\n`;
+    } else if(f){ msg+=`Material: ${f.material} ${f.color} (${f.brand})\n`; }
+    if(qty>1) msg+=`Cantidad total: ${qty} unidades\n`;
+    msg+=`Tiempo estimado: ${hTotal.toFixed(1)} h\n\n`;
     msg+=`💰 *Precio (${precioVenta.label}): ${fmtMoney(precioMostrar)}*\n`;
-    if(qty>1) msg+=`Precio por unidad: ${fmtMoney(precioMostrar/qty)}\n`;
+    if(qty>1) msg+=`Precio promedio por unidad: ${fmtMoney(precioMostrar/qty)}\n`;
     if(ivaOn) msg+=`Con IVA ${ivaPct}%: ${fmtMoney(precioConIva)}\n`;
     msg+=`\n_Válido por 7 días hábiles_\n_Fluidez3d · Fabricación Aditiva Profesional_`;
 

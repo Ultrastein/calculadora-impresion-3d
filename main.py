@@ -7,19 +7,19 @@ import database as db
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
+from paths import STATIC_DIR, ensure_data_dir, resource_path
 from pdf_gen import generate_quote_pdf
 from pydantic import BaseModel
 
-app = FastAPI(title="Fluidez3d", version="2.0.0")
+app = FastAPI(title="Fluidez3d", version="2.1.0")
+
+# Prepara la carpeta de datos (crea/copía semillas en el primer arranque).
+ensure_data_dir()
 
 # Serve static assets (logo, etc.)
-STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-os.makedirs(STATIC_DIR, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 db.init_db()
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 def _company_from_config() -> dict:
@@ -45,7 +45,7 @@ def _company_from_config() -> dict:
 
 @app.get("/", response_class=HTMLResponse)
 async def serve_frontend():
-    with open(os.path.join(BASE_DIR, "index.html"), "r", encoding="utf-8") as f:
+    with open(resource_path("index.html"), "r", encoding="utf-8") as f:
         return f.read()
 
 
@@ -293,31 +293,56 @@ class ExtraItem(BaseModel):
     price: float = 0
 
 
+class PieceItem(BaseModel):
+    """Una pieza dentro de la cotización (cada una con su filamento y cantidad)."""
+    nombre: str = ""
+    filament_id: int = 0
+    precio_filamento: float = 0        # $/kg de esta pieza
+    horas: float = 0
+    minutos: float = 0
+    gramos: float = 0
+    cantidad: int = 1
+
+
 class QuoteRequest(BaseModel):
     client_name: str = ""
-    printer_id: int
-    filament_id: int
-    w_modelo: float
-    w_soporte: float = 0
-    t_h: float
-    t_setup: float = 0.5
-    t_post: float = 0.5
-    phi_pct: float = 10.0
-    falla_pct: float = 10.0
-    margen_base_pct: float = 100.0
-    tipo_margen: str = "markup"
+    printer_id: int = 0
+    filament_id: int = 0
+    descripcion: str = ""
+    # ── Datos fijos (autocompletados desde impresora/filamento/config, editables)
+    precio_filamento: float = 0        # $/kg
+    precio_kwh: float = 0              # $ por kWh
+    consumo_w: float = 0              # Watts
+    vida_util_horas: float = 1        # horas
+    costo_repuestos: float = 0        # $
+    margen_error_pct: float = 5.0     # %
+    # ── Piezas (cada una con su filamento/cantidad). Si viene vacío, se arma
+    #    una pieza única con los campos legacy de abajo (compatibilidad).
+    piezas: list[PieceItem] = []
+    # ── Pieza (legacy: cotizaciones de una sola pieza)
+    horas: float = 0
+    minutos: float = 0
+    gramos: float = 0
+    insumos_extra: float = 0
+    items_extra: list[ExtraItem] = []
+    # ── Ganancia / extras
+    multiplicador: float = 3.0        # 3 mayorista · 4 minorista · 5 llaveros
     cantidad: int = 1
     iva_pct: float = 0.0
-    t_cad: float = 0
-    rate_cad: float = 0
-    costo_extra: float = 0
-    items_extra: list[ExtraItem] = []
+
+
+class Deduction(BaseModel):
+    filament_id: int
+    weight: float = 0
 
 
 class ApproveRequest(BaseModel):
     quote_id: int
-    filament_id: int
-    weight_to_deduct: float
+    # Legacy: descuento de una sola bobina.
+    filament_id: int = 0
+    weight_to_deduct: float = 0
+    # Multi-pieza: descuento de varias bobinas a la vez.
+    deductions: list[Deduction] = []
 
 
 class PdfRequest(BaseModel):
@@ -346,6 +371,7 @@ class PdfRequest(BaseModel):
     ganancia_ml: float = 0
     items_extra: list[dict] = []
     costs: dict = {}
+    piezas_desglose: list[dict] = []
 
 
 @app.get("/api/quotes")
@@ -369,9 +395,9 @@ def regenerate_pdf(id: int):
     except Exception:
         raise HTTPException(400, "Datos de cotización inválidos")
 
-    f = qd.get("filament", {})
-    p = qd.get("printer", {})
-    inp = qd.get("inputs", {})
+    f   = qd.get("filament") or {}
+    p   = qd.get("printer") or {}
+    inp = qd.get("inputs") or {}
     data = {
         "quote_id":      id,
         "client_name":   row.get("client_name", ""),
@@ -379,13 +405,15 @@ def regenerate_pdf(id: int):
         "material":      f.get("material", ""),
         "brand":         f.get("brand", ""),
         "color":         f.get("color", ""),
-        "w_modelo":      inp.get("w_modelo", 0),
-        "t_h":           inp.get("t_h", 0),
+        "w_modelo":      inp.get("gramos", inp.get("w_modelo", 0)),
+        "t_h":           inp.get("horas", inp.get("t_h", 0)),
         "descripcion":   inp.get("descripcion", ""),
         "cantidad":      inp.get("cantidad", 1),
         "precio_directo":              qd.get("precio_directo", 0),
         "precio_ml":                   qd.get("precio_ml", 0),
         "precio_venta_seleccionado":   qd.get("precio_directo", 0),
+        "precio_lista":                qd.get("precio_directo", 0),
+        "descuento_pct":               0,
         "modalidad_venta":             "Venta Directa",
         "iva_pct":       inp.get("iva_pct", 0),
         "is_seller":     False,
@@ -395,6 +423,7 @@ def regenerate_pdf(id: int):
         "ganancia_ml":      qd.get("ganancia_ml", 0),
         "items_extra":   inp.get("items_extra", []),
         "costs":         qd.get("costs", {}),
+        "piezas_desglose": qd.get("piezas_desglose", []),
     }
     data["company"] = _company_from_config()
     pdf_bytes = generate_quote_pdf(data)
@@ -409,135 +438,149 @@ def regenerate_pdf(id: int):
 
 @app.post("/api/quote")
 def calculate_quote(req: QuoteRequest):
-    printer  = db.get_printer(req.printer_id)
-    filament = db.get_filament(req.filament_id)
+    printer = db.get_printer(req.printer_id) if req.printer_id else None
 
-    if not printer:
-        raise HTTPException(404, "Impresora no encontrada")
-    if not filament:
-        raise HTTPException(404, "Filamento no encontrado")
+    vida = req.vida_util_horas if req.vida_util_horas > 0 else 1
 
-    cfg = db.get_config()
+    # ── Normalización compatible: si no vienen "piezas", se arma una sola con
+    #    los campos legacy. Así el frontend nuevo y las requests viejas conviven.
+    piezas = req.piezas or [PieceItem(
+        nombre=req.descripcion,
+        filament_id=req.filament_id,
+        precio_filamento=req.precio_filamento,
+        horas=req.horas,
+        minutos=req.minutos,
+        gramos=req.gramos,
+        cantidad=req.cantidad,
+    )]
 
-    def _cfg(key, default=0.0):
-        return float(cfg.get(key, default))
+    # ── Modelo Erexit 3D por pieza, acumulando los totales del lote ───────────
+    material_b = luz_b = desgaste_b = error_b = costo_b = 0.0
+    total_unidades = 0
+    piezas_desglose = []
 
-    s_hora          = _cfg("s_hora", 7000)
-    p_kwh           = _cfg("p_kwh", 102.48)
-    c_pack          = _cfg("c_pack", 1200)
-    comision_ml     = _cfg("comision_ml_pct", 13.5) / 100
-    iibb            = _cfg("iibb_pct", 3.0) / 100
-    cuota_mensual   = _cfg("monotributo_cuota", 0)
-    horas_mensuales = max(1, _cfg("horas_mensuales", 150))
+    for p in piezas:
+        cant   = max(1, int(p.cantidad or 1))
+        tiempo = p.horas + p.minutos / 60.0
 
-    phi   = req.phi_pct    / 100
-    falla = req.falla_pct  / 100
-    marg  = req.margen_base_pct / 100
-    tipo  = req.tipo_margen
-    qty   = max(1, req.cantidad)
+        material = (p.gramos / 1000.0) * p.precio_filamento
+        luz      = tiempo * (req.consumo_w / 1000.0) * req.precio_kwh
+        desgaste = (req.costo_repuestos / vida) * tiempo
+        error    = (req.margen_error_pct / 100.0) * (material + luz + desgaste)
+        costo_u  = material + luz + desgaste + error
 
-    w_prom  = printer["watts"]
-    v_rep   = printer["cost_purchase"]
-    h_vida  = max(1, printer["useful_hours"])
-    maint_f = 1 + printer["maintenance_pct"] / 100
+        material_b += material * cant
+        luz_b      += luz * cant
+        desgaste_b += desgaste * cant
+        error_b    += error * cant
+        costo_b    += costo_u * cant
+        total_unidades += cant
 
-    p_kg = filament["price_per_kg"]
-
-    # ── COST CALCULATION (per-unit costs × qty; fixed costs stay single) ─────
-    c_mat       = ((req.w_modelo + req.w_soporte) / 1000) * p_kg * (1 + phi) * qty
-    c_elec      = req.t_h * (w_prom / 1000) * p_kwh * qty
-    c_mano_obra = req.t_setup * s_hora + req.t_post * s_hora * qty
-    d_hora      = (v_rep * maint_f) / h_vida
-    c_dep       = d_hora * req.t_h * qty
-    c_mono      = (cuota_mensual / horas_mensuales) * req.t_h * qty
-    c_pack_t    = c_pack                         # fixed per batch
-    c_cad       = req.t_cad * req.rate_cad       # fixed per design
-    sub_items   = sum((i.qty * i.price) for i in req.items_extra)
-    c_extra     = req.costo_extra + sub_items    # fixed extras
-
-    c_base   = c_mat + c_elec + c_mano_obra + c_dep + c_mono + c_pack_t + c_cad + c_extra
-    c_riesgo = c_base / (1 - falla) if falla < 1 else c_base
-
-    # ── PRICES ───────────────────────────────────────────────────────────────
-    p_dir = _precio_directo(c_riesgo, marg, tipo)
-    p_ml  = _precio_ml(c_riesgo, marg, comision_ml, iibb, tipo)
-
-    p_dir_safe = _safe(p_dir)
-    p_ml_safe  = _safe(p_ml)
-    cf_ml = _cargo_fijo_ml(p_ml) if p_ml_safe else 0
-
-    ganancia_directa = (p_dir - c_riesgo) if p_dir_safe else 0
-    ganancia_ml = (p_ml - (p_ml * comision_ml) - cf_ml - (p_ml * iibb) - c_riesgo) if p_ml_safe else 0
-
-    # IVA
-    iva_mult = 1 + req.iva_pct / 100
-    p_dir_iva = _safe(p_dir * iva_mult) if p_dir_safe else None
-    p_ml_iva  = _safe(p_ml  * iva_mult) if p_ml_safe  else None
-
-    # Per-unit prices
-    p_dir_unit = _safe(p_dir / qty) if p_dir_safe else None
-    p_ml_unit  = _safe(p_ml  / qty) if p_ml_safe  else None
-
-    # ── SCENARIOS ─────────────────────────────────────────────────────────────
-    escenarios = []
-    for m in [0.20, 0.50, 1.00, 1.50, 2.00]:
-        pd  = _safe(_precio_directo(c_riesgo, m, tipo))
-        pm  = _safe(_precio_ml(c_riesgo, m, comision_ml, iibb, tipo))
-        cf  = _cargo_fijo_ml(pm) if pm else 0
-        if pm:
-            com = pm * comision_ml + pm * iibb
-            liq = pm - com - cf
-            gan = liq - c_riesgo
-        else:
-            com = liq = gan = None
-        escenarios.append({
-            "margen_pct":      f"{m * 100:.0f}%",
-            "precio_directo":  pd,
-            "precio_ml":       pm,
-            "cargo_fijo_ml":   cf,
-            "comisiones_ml":   round(com, 2) if com is not None else None,
-            "liquido_ml":      round(liq, 2) if liq is not None else None,
-            "ganancia":        round(gan, 2) if gan is not None else None,
+        fil = db.get_filament(p.filament_id) if p.filament_id else None
+        piezas_desglose.append({
+            "nombre":       p.nombre or (fil["material"] if fil else "Pieza"),
+            "filament_id":  p.filament_id,
+            "material":     fil["material"] if fil else "",
+            "color":        fil["color"] if fil else "",
+            "brand":        fil["brand"] if fil else "",
+            "gramos":       round(p.gramos, 2),
+            "horas":        p.horas,
+            "minutos":      p.minutos,
+            "cantidad":     cant,
+            "gramos_total": round(p.gramos * cant, 2),
+            "costo_unit":   round(costo_u, 2),
+            "costo_total":  round(costo_u * cant, 2),
         })
+
+    # Filamento "principal" (primera pieza) para PDF / órdenes / stock legacy.
+    primera_fil = piezas[0].filament_id if piezas else req.filament_id
+    filament = db.get_filament(primera_fil) if primera_fil else None
+
+    # ── Insumos: se suman UNA sola vez al total (cada ítem ya trae su cantidad).
+    sub_items    = sum((i.qty * i.price) for i in req.items_extra)
+    insumos_base = req.insumos_extra + sub_items
+    insumos_30   = insumos_base * 1.30
+
+    mult  = req.multiplicador
+    total = costo_b * mult + insumos_30
+    ml    = costo_b * (mult + 0.8) + insumos_30
+
+    q = max(1, total_unidades)
+    iva_mult = 1 + req.iva_pct / 100.0
+    ganancia_directa = total - costo_b - insumos_30
+    ganancia_ml      = ml - costo_b - insumos_30
+
+    escenarios = [
+        {
+            "multiplicador": m,
+            "total": round(costo_b * m + insumos_30, 2),
+            "ml":    round(costo_b * (m + 0.8) + insumos_30, 2),
+        }
+        for m in [3, 4, 5]
+    ]
 
     result = {
         "printer":  printer,
         "filament": filament,
+        "piezas_desglose": piezas_desglose,
+        # ── Desglose estilo Erexit (valores del lote = suma de todas las piezas) ──
+        "precio_material": round(material_b, 2),
+        "precio_luz":      round(luz_b, 2),
+        "desgaste":        round(desgaste_b, 2),
+        "margen_error":    round(error_b, 2),
+        "costo_total":     round(costo_b, 2),
+        "insumos_30":      round(insumos_30, 2),
+        "total_cobrar":    round(total, 2),
+        "precio_ml_calc":  round(ml, 2),
+        "total_unit":      round(total / q, 2),
+        "ml_unit":         round(ml / q, 2),
+        "multiplicador":   mult,
+        "total_unidades":  total_unidades,
+        # ── Compatibilidad con PDF / dashboard / historial / órdenes ──
+        "precio_directo":      round(total, 2),
+        "precio_ml":           round(ml, 2),
+        "precio_directo_iva":  round(total * iva_mult, 2) if req.iva_pct else None,
+        "precio_ml_iva":       round(ml * iva_mult, 2) if req.iva_pct else None,
+        "precio_directo_unit": round(total / q, 2),
+        "precio_ml_unit":      round(ml / q, 2),
+        "c_base":              round(costo_b, 2),
+        "c_riesgo":            round(costo_b, 2),
+        "cf_ml":               0,
+        "ganancia_directa":    round(ganancia_directa, 2),
+        "ganancia_ml":         round(ganancia_ml, 2),
         "costs": {
-            "c_mat":         round(c_mat, 2),
-            "c_elec":        round(c_elec, 2),
-            "c_mano_obra":   round(c_mano_obra, 2),
-            "c_dep":         round(c_dep, 2),
-            "c_monotributo": round(c_mono, 2),
-            "c_pack":        round(c_pack_t, 2),
-            "c_cad":         round(c_cad, 2),
-            "c_extra":       round(c_extra, 2),
+            "material":     round(material_b, 2),
+            "luz":          round(luz_b, 2),
+            "desgaste":     round(desgaste_b, 2),
+            "margen_error": round(error_b, 2),
+            "insumos":      round(insumos_30, 2),
         },
-        "c_base":            round(c_base, 2),
-        "c_riesgo":          round(c_riesgo, 2),
-        "precio_directo":    p_dir_safe,
-        "precio_ml":         p_ml_safe,
-        "precio_directo_iva": p_dir_iva,
-        "precio_ml_iva":     p_ml_iva,
-        "precio_directo_unit": p_dir_unit,
-        "precio_ml_unit":    p_ml_unit,
-        "cf_ml":             cf_ml,
-        "ganancia_directa":  _safe(ganancia_directa),
-        "ganancia_ml":       _safe(ganancia_ml),
-        "escenarios":        escenarios,
-        "inputs":            req.model_dump(),
+        "escenarios": escenarios,
+        "inputs":     req.model_dump(),
     }
 
-    quote_id = db.save_quote(req.client_name, req.printer_id, req.filament_id, result)
+    quote_id = db.save_quote(req.client_name, req.printer_id or 0, primera_fil or 0, result)
     result["quote_id"] = quote_id
     return result
 
 
 @app.post("/api/quote/approve")
 def approve_quote(req: ApproveRequest):
-    db.deduct_filament_weight(req.filament_id, req.weight_to_deduct)
+    # Descuento por pieza (varias bobinas). Si no viene, se usa el modo legacy.
+    deductions = req.deductions or (
+        [Deduction(filament_id=req.filament_id, weight=req.weight_to_deduct)]
+        if req.filament_id else []
+    )
+    # Sumar gramos por bobina (una misma bobina puede aparecer en varias piezas).
+    por_bobina: dict[int, float] = {}
+    for d in deductions:
+        if d.filament_id:
+            por_bobina[d.filament_id] = por_bobina.get(d.filament_id, 0) + d.weight
+    for fid, grams in por_bobina.items():
+        db.deduct_filament_weight(fid, grams)
+
     db.approve_quote(req.quote_id)
-    return {"ok": True, "filament": db.get_filament(req.filament_id)}
+    return {"ok": True, "filaments": [db.get_filament(fid) for fid in por_bobina]}
 
 
 @app.post("/api/quote/pdf")
@@ -629,4 +672,5 @@ def delete_order(id: int):
 # ─────────────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    port = int(os.environ.get("PORT", "8000"))
+    uvicorn.run(app, host="0.0.0.0", port=port)
