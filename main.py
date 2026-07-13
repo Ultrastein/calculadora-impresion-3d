@@ -1,13 +1,14 @@
 import math
 import json
 import os
+import re
 from typing import Optional
 
 import database as db
 from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
-from paths import STATIC_DIR, ensure_data_dir, resource_path
+from paths import DATA_DIR, STATIC_DIR, ensure_data_dir, resource_path
 from pdf_gen import generate_quote_pdf
 from pydantic import BaseModel
 
@@ -20,6 +21,44 @@ ensure_data_dir()
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 db.init_db()
+
+
+def _safe_filename(name: str) -> str:
+    """Limpia caracteres inválidos para nombres de archivo en Windows."""
+    cleaned = re.sub(r'[<>:"/\\|?*\r\n]', "_", str(name)).strip()
+    return cleaned or "presupuesto.pdf"
+
+
+def _pdf_output_dir() -> str:
+    """Carpeta donde se guardan los PDF en modo escritorio (Descargas)."""
+    downloads = os.path.join(os.path.expanduser("~"), "Downloads")
+    return downloads if os.path.isdir(downloads) else DATA_DIR
+
+
+def _deliver_pdf(pdf_bytes: bytes, filename: str, open_local: bool):
+    """Entrega el PDF según el entorno.
+
+    - App de escritorio (open_local=True): WebView2 no puede descargar blobs, así
+      que guardamos el archivo en Descargas y lo abrimos en el visor del sistema.
+    - Navegador (open_local=False): se devuelve el PDF para descarga normal.
+    """
+    filename = _safe_filename(filename)
+    if open_local and hasattr(os, "startfile"):
+        folder = _pdf_output_dir()
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, filename)
+        with open(path, "wb") as f:
+            f.write(pdf_bytes)
+        try:
+            os.startfile(path)  # type: ignore[attr-defined]
+        except Exception:
+            pass
+        return JSONResponse({"saved": True, "path": path, "filename": filename})
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 def _company_from_config() -> dict:
@@ -372,6 +411,7 @@ class PdfRequest(BaseModel):
     items_extra: list[dict] = []
     costs: dict = {}
     piezas_desglose: list[dict] = []
+    open_local: bool = False   # escritorio: guardar+abrir en vez de descargar
 
 
 @app.get("/api/quotes")
@@ -386,7 +426,7 @@ def delete_quote(id: int):
 
 
 @app.post("/api/quotes/{id}/pdf")
-def regenerate_pdf(id: int):
+def regenerate_pdf(id: int, open_local: bool = False):
     row = db.get_quote(id)
     if not row:
         raise HTTPException(404, "Cotización no encontrada")
@@ -429,11 +469,7 @@ def regenerate_pdf(id: int):
     pdf_bytes = generate_quote_pdf(data)
     client = row.get("client_name") or "cliente"
     filename = f"presupuesto_fluidez3d_{client}_#{id}.pdf"
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return _deliver_pdf(pdf_bytes, filename, open_local)
 
 
 @app.post("/api/quote")
@@ -589,11 +625,7 @@ def generate_pdf(req: PdfRequest):
     data["company"] = _company_from_config()
     pdf_bytes = generate_quote_pdf(data)
     filename  = f"presupuesto_fluidez3d_{req.client_name or 'cliente'}.pdf"
-    return Response(
-        content=pdf_bytes,
-        media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
-    )
+    return _deliver_pdf(pdf_bytes, filename, req.open_local)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

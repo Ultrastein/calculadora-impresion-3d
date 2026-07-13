@@ -836,6 +836,26 @@
   let extraItems = [];
   const nuevaPieza = () => ({nombre:'',filament_id:0,precio_filamento:0,horas:0,minutos:0,gramos:0,cantidad:1});
   let piezas = [nuevaPieza()];
+  // App de escritorio (pywebview/WebView2): no puede descargar blobs, el backend
+  // guarda y abre el PDF. En el navegador se descarga normal.
+  // Se evalúa al momento del click: pywebview inyecta window.pywebview después
+  // de cargar la página, así que un const al inicio quedaría en falso.
+  const isDesktop = () => !!(window.pywebview);
+  // Entrega un PDF: respuesta JSON (escritorio, ya guardado/abierto) o blob (navegador).
+  async function entregarPDF(r, filename, alertId){
+    if(!r.ok) throw new Error('Error generando PDF');
+    const ct=r.headers.get('content-type')||'';
+    if(ct.includes('application/json')){
+      const j=await r.json();
+      showAlert(alertId, `✅ PDF guardado y abierto${j.path?` en:\n${j.path}`:''}`, true);
+      return;
+    }
+    const blob=await r.blob();
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download=filename; document.body.appendChild(a); a.click();
+    a.remove(); URL.revokeObjectURL(url);
+  }
   let precioVenta = { tipo:'directo', valor:0, label:'Venta Directa' };
   const COLORS = ['#6c63ff','#38bdf8','#fbbf24','#22d3a0','#f87171','#a78bfa','#f472b6','#cbd5e1'];
   const CLABELS = ['Material','Luz','Desgaste','Margen error','Insumos'];
@@ -1030,13 +1050,8 @@
 
   async function pdfHistorial(id,client) {
     try {
-      const r=await fetch(`/api/quotes/${id}/pdf`,{method:'POST'});
-      if(!r.ok) throw new Error('Error generando PDF');
-      const blob=await r.blob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement('a');
-      a.href=url; a.download=`presupuesto_fluidez3d_${client}_#${id}.pdf`; a.click();
-      URL.revokeObjectURL(url);
+      const r=await fetch(`/api/quotes/${id}/pdf?open_local=${isDesktop()}`,{method:'POST'});
+      await entregarPDF(r, `presupuesto_fluidez3d_${client}_#${id}.pdf`, 'h-alert');
     } catch(e){ showAlert('h-alert',`❌ ${e.message}`); }
   }
 
@@ -1392,16 +1407,12 @@
       items_extra:q.inputs.items_extra||[],
       costs:q.costs||{},
       piezas_desglose:desglose,
+      open_local:isDesktop(),
     };
     try {
       const r=await fetch('/api/quote/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      if(!r.ok) throw new Error('Error generando PDF');
-      const blob=await r.blob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement('a');
       const suffix=isSeller?'_interno':'_cliente';
-      a.href=url; a.download=`presupuesto_fluidez3d_${body.client_name}${suffix}.pdf`; a.click();
-      URL.revokeObjectURL(url);
+      await entregarPDF(r, `presupuesto_fluidez3d_${body.client_name}${suffix}.pdf`, 'q-alert');
     } catch(e){showAlert('q-alert',`❌ ${e.message}`);}
   }
 
