@@ -495,7 +495,11 @@
           <div style="font-size:2.2rem;font-weight:800;color:var(--a2);letter-spacing:-.02em" id="pv-valor">—</div>
           <div style="font-size:.8rem;color:var(--t3);margin-top:4px" id="pv-unit-label"></div>
         </div>
-        <div style="margin-left:auto;font-size:.75rem;color:var(--t3);max-width:200px;line-height:1.5">Este es el precio que verá el cliente en el PDF de presupuesto.</div>
+        <div style="margin-left:auto;text-align:right">
+          <div style="font-size:.68rem;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">💵 Tu ganancia</div>
+          <div style="font-size:2rem;font-weight:800;letter-spacing:-.02em;color:#22d3a0" id="pv-ganancia">—</div>
+          <div style="font-size:.75rem;color:var(--t3);margin-top:4px" id="pv-ganancia-sub"></div>
+        </div>
       </div>
     </div>
 
@@ -1337,6 +1341,17 @@
     const unitEl=$('pv-unit-label');
     if(unitEl&&qty>1) unitEl.textContent=`Por unidad: ${fmtMoney(precioVenta.valor/qty)}`;
     else if(unitEl) unitEl.textContent='';
+
+    // Ganancia sobre el precio final elegido (con descuento aplicado)
+    const ganEl=$('pv-ganancia'), ganSub=$('pv-ganancia-sub');
+    if(ganEl){
+      const costoReal=(S.quote.costo_total||0)+(S.quote.insumos_30||0);
+      const gan=precioVenta.valor-costoReal;
+      const margen=precioVenta.valor>0?(gan/precioVenta.valor*100):0;
+      ganEl.textContent=fmtMoney(gan);
+      ganEl.style.color=gan>=0?'#22d3a0':'#ef4444';
+      if(ganSub) ganSub.textContent=`Margen ${margen.toFixed(0)}% · costo ${fmtMoney(costoReal)}`;
+    }
   }
 
   // ─── APROBAR ───────────────────────────────────────────────────────────────
