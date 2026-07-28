@@ -167,6 +167,37 @@ def generate_quote_pdf(data: dict) -> bytes:
     iva_monto  = precio_final * iva_pct / 100
     total      = precio_final + iva_monto
 
+    # ── Otros elementos (insumos / accesorios) cobrados al cliente ─────────────
+    # Se muestran como renglones propios, a su precio base (sin el +30% interno).
+    # El recargo del 30% queda absorbido en el renglón de impresión para que la
+    # tabla siga cerrando exactamente con el TOTAL.
+    extras_visibles = []
+    for it in (data.get("items_extra") or []):
+        if not isinstance(it, dict):
+            continue
+        nombre_e = str(it.get("name") or it.get("nombre") or "").strip()
+        if not nombre_e:
+            continue
+        try:
+            qty_e = max(1, int(float(it.get("qty") or it.get("cantidad") or 1)))
+        except Exception:
+            qty_e = 1
+        try:
+            price_e = float(it.get("price") or it.get("precio") or 0)
+        except Exception:
+            price_e = 0.0
+        extras_visibles.append({
+            "name": nombre_e, "qty": qty_e, "price": price_e, "total": qty_e * price_e,
+        })
+
+    sub_items_base = sum(e["total"] for e in extras_visibles)
+    # Si por algún motivo los adicionales superan el subtotal, no los descontamos
+    # del renglón de impresión (evita un precio de impresión negativo).
+    if sub_items_base > subtotal + 0.01:
+        extras_visibles = []
+        sub_items_base = 0.0
+    printing_subtotal = subtotal - sub_items_base
+
     # ── 1. HEADER (logo box + PRESUPUESTO) ─────────────────────────────────────
     logo_w = 2.1 * cm
     name_w = 6.7 * cm
@@ -249,11 +280,12 @@ def generate_quote_pdf(data: dict) -> bytes:
         acum = 0.0
         for i, p in enumerate(piezas):
             cant_p = max(1, int(p.get("cantidad") or 1))
-            # Prorrateo del subtotal (con descuento) según el costo de cada pieza.
+            # Prorrateo del subtotal de impresión (sin los adicionales) según el
+            # costo de cada pieza.
             if i == len(piezas) - 1:
-                linea_total = subtotal - acum          # la última absorbe el redondeo
+                linea_total = printing_subtotal - acum   # la última absorbe el redondeo
             else:
-                linea_total = round(subtotal * float(p.get("costo_total") or 0) / total_costo, 2)
+                linea_total = round(printing_subtotal * float(p.get("costo_total") or 0) / total_costo, 2)
                 acum += linea_total
             linea_unit = linea_total / cant_p if cant_p else linea_total
 
@@ -279,10 +311,17 @@ def generate_quote_pdf(data: dict) -> bytes:
             desc_lines = [f"Impresión 3D — {spec_bits}"]
 
         desc_html = "<br/>".join(desc_lines)
-        precio_unit = subtotal / cantidad if cantidad else subtotal
+        precio_unit = printing_subtotal / cantidad if cantidad else printing_subtotal
         rows.append([
             _p("1", td_s), _p(desc_html, td_l_s), _p(_fmt(precio_unit), td_r_s),
-            _p(str(cantidad), td_s), _p(_fmt(subtotal), td_r_s),
+            _p(str(cantidad), td_s), _p(_fmt(printing_subtotal), td_r_s),
+        ])
+
+    # ── Renglones de otros elementos (insumos / accesorios) ────────────────────
+    for e in extras_visibles:
+        rows.append([
+            _p(str(len(rows)), td_s), _p(e["name"], td_l_s), _p(_fmt(e["price"]), td_r_s),
+            _p(str(e["qty"]), td_s), _p(_fmt(e["total"]), td_r_s),
         ])
 
     items_t = Table(rows, colWidths=col_w)
