@@ -152,6 +152,31 @@ def init_db():
         ]
         c.executemany("INSERT OR IGNORE INTO app_config (key, value) VALUES (?,?)", defaults)
 
+    # Ensure service (maintenance / repair / upgrade) pricing keys exist.
+    # Runs on every init so pre-existing databases get the new defaults too,
+    # without overwriting values the user already customised.
+    service_defaults = [
+        # Mantenimiento preventivo
+        ("svc_maint_base",          "30000"),   # base por impresora (visita suelta)
+        ("svc_maint_qty_disc_step", "5"),       # % descuento por impresora adicional
+        ("svc_maint_qty_disc_cap",  "25"),      # % tope de descuento por cantidad
+        ("svc_disc_mensual",        "15"),      # % descuento por visita, contrato mensual
+        ("svc_disc_trimestral",     "8"),       # % descuento por visita, contrato trimestral
+        ("svc_disc_semestral",      "5"),       # % descuento por visita, contrato semestral
+        ("svc_onsite_surcharge",    "15000"),   # traslado / servicio a domicilio
+        # Diagnóstico y reparación
+        ("svc_diag_fee",            "20000"),   # fee de diagnóstico (se descuenta si aprueba)
+        ("svc_repair_labor",        "25000"),   # mano de obra reparación (default)
+        # Mejora — mano de obra fija por tipo
+        ("svc_upg_hotend",          "20000"),
+        ("svc_upg_filament_sensor", "15000"),
+        ("svc_upg_direct_drive",    "30000"),
+        ("svc_upg_klipper",         "40000"),
+        ("svc_upg_autolevel",       "25000"),
+        ("svc_upg_otro",            "20000"),
+    ]
+    c.executemany("INSERT OR IGNORE INTO app_config (key, value) VALUES (?,?)", service_defaults)
+
     conn.commit()
     conn.close()
 

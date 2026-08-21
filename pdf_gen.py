@@ -146,6 +146,11 @@ def generate_quote_pdf(data: dict) -> bytes:
     venc      = (now + timedelta(days=validez)).strftime("%d/%m/%Y")
     quote_id  = data.get("quote_id")
     num_str   = f"N° {int(quote_id):06d}" if quote_id else "N° —"
+    # quote_type: "impresion" (default) usa el layout de impresión completo;
+    # "servicio" arma la factura solo con los renglones genéricos (sin fila de
+    # impresión ni specs de material/gramos), reusando la misma tabla de ítems.
+    quote_type = str(data.get("quote_type") or "impresion").lower()
+    is_service = quote_type == "servicio"
     client    = str(data.get("client_name") or "Sin especificar")
     client_rol = str(data.get("client_role") or "")
     printer   = str(data.get("printer_name") or "")
@@ -274,8 +279,12 @@ def generate_quote_pdf(data: dict) -> bytes:
     ]]
 
     piezas = data.get("piezas_desglose") or []
+    # En servicios no hay renglón de impresión ni desglose por pieza: la factura
+    # se arma únicamente con los ítems genéricos del servicio (más abajo).
+    if is_service:
+        pass
     # Solo itemizamos por pieza si hay más de una (una sola conserva el look clásico).
-    if len(piezas) > 1:
+    elif len(piezas) > 1:
         total_costo = sum(float(p.get("costo_total") or 0) for p in piezas) or 1.0
         acum = 0.0
         for i, p in enumerate(piezas):
