@@ -5,6 +5,15 @@ nativa de Windows (pywebview). No abre consola ni navegador; al cerrar la
 ventana, el programa termina.
 """
 
+import os
+
+# pythonnet (usado por pywebview para la ventana nativa en Windows) intenta
+# por defecto el loader clásico de .NET Framework ("netfx"), pero el
+# ensamblado que se empaqueta con la app es el de .NET moderno ("coreclr").
+# Sin esto, PyInstaller tira "Failed to resolve Python.Runtime.Loader.Initialize"
+# al arrancar. Tiene que fijarse ANTES de que webview importe pythonnet (import clr).
+os.environ.setdefault("PYTHONNET_RUNTIME", "coreclr")
+
 import socket
 import threading
 import time
