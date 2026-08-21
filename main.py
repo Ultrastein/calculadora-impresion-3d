@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from pdf_gen import generate_quote_pdf
 from pydantic import BaseModel
 
-app = FastAPI(title="Fluidez3d", version="2.0.0")
+app = FastAPI(title="Fluidez3d", version="2.1.0")
 
 # Serve static assets (logo, etc.)
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
