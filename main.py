@@ -12,7 +12,7 @@ from paths import DATA_DIR, STATIC_DIR, ensure_data_dir, resource_path
 from pdf_gen import generate_quote_pdf
 from pydantic import BaseModel
 
-app = FastAPI(title="Fluidez3d", version="2.3.0")
+app = FastAPI(title="Fluidez3d", version="2.3.1")
 
 # Prepara la carpeta de datos (crea/copía semillas en el primer arranque).
 ensure_data_dir()
