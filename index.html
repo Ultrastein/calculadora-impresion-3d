@@ -1879,15 +1879,11 @@
       iva_pct:ivaPct,
       is_seller:false,
       items_extra:q.items||[],
+      open_local:isDesktop(),
     };
     try {
       const r=await fetch('/api/quote/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      if(!r.ok) throw new Error('Error generando PDF');
-      const blob=await r.blob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement('a');
-      a.href=url; a.download=`presupuesto_fluidez3d_${body.client_name}_servicio.pdf`; a.click();
-      URL.revokeObjectURL(url);
+      await entregarPDF(r, `presupuesto_fluidez3d_${body.client_name}_servicio.pdf`, 'q-alert');
     } catch(e){showAlert('q-alert',`❌ ${e.message}`);}
   }
 
