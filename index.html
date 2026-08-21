@@ -253,6 +253,13 @@
     .toggle-row{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:.82rem;color:var(--t2)}
     .toggle-row input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
     .toggle-row.active{color:var(--text)}
+    .chk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:6px}
+    .chk{display:flex;align-items:center;gap:8px;cursor:pointer;padding:8px 11px;border:1px solid var(--border);
+         border-radius:8px;font-size:.82rem;color:var(--t2);background:var(--bg2);transition:.15s}
+    .chk:hover{border-color:var(--accent);background:var(--bg3)}
+    .chk input[type=checkbox]{width:15px;height:15px;accent-color:var(--accent);cursor:pointer}
+    .hint{font-size:.74rem;color:var(--t3);margin-top:12px;line-height:1.5}
+    .hint-inline{font-size:.68rem;color:var(--t3);font-weight:400;text-transform:none;letter-spacing:0}
   </style>
 </head>
 <body>
@@ -316,6 +323,21 @@
   </div>
   <div id="q-alert"></div>
 
+  <!-- ═══ SELECTOR DE TIPO DE COTIZACIÓN ═══════════════════════════════════ -->
+  <div class="card">
+    <h3>🧭 Tipo de cotización</h3>
+    <div class="radio-group" style="margin-top:6px">
+      <label class="radio-opt active" id="qt-impresion" onclick="setQuoteType('impresion')">
+        <div class="rdot"></div>🖨️ Impresión personalizada
+      </label>
+      <label class="radio-opt" id="qt-servicio" onclick="setQuoteType('servicio')">
+        <div class="rdot"></div>🔧 Mantenimiento, service y mejora
+      </label>
+    </div>
+  </div>
+
+  <!-- ═══ MODO: IMPRESIÓN PERSONALIZADA (existente) ════════════════════════ -->
+  <div id="mode-impresion">
   <div class="card">
     <h3>📋 Datos del Trabajo</h3>
     <div class="form-grid" style="grid-template-columns:1fr 1fr 1fr">
@@ -501,6 +523,174 @@
       <button class="btn btn-wa" onclick="compartirWhatsApp()">📲 Compartir por WhatsApp</button>
     </div>
   </div>
+  </div><!-- /mode-impresion -->
+
+  <!-- ═══ MODO: MANTENIMIENTO, SERVICE Y MEJORA (nuevo) ════════════════════ -->
+  <div id="mode-servicio" style="display:none">
+    <div class="card">
+      <h3>📋 Datos del Servicio</h3>
+      <div class="form-grid" style="grid-template-columns:1fr 1fr">
+        <div class="field">
+          <label>Nombre del cliente</label>
+          <div class="autocomplete-wrap">
+            <input type="text" id="sv-client" placeholder="Buscar o ingresar..." oninput="buscarClienteSv(this.value)" autocomplete="off" />
+            <div class="ac-dropdown" id="ac-clients-sv"></div>
+          </div>
+        </div>
+        <div class="field">
+          <label>Marca / Modelo de impresora</label>
+          <input type="text" id="sv-equipo" placeholder="Ej: Bambu Lab P2S, Ender 3 V3 SE..." />
+        </div>
+      </div>
+
+      <h3 style="margin-top:18px">🔧 Subtipo de servicio</h3>
+      <div class="radio-group" style="margin-top:6px">
+        <label class="radio-opt active" id="st-mantenimiento" onclick="setSubtype('mantenimiento')">
+          <div class="rdot"></div>🛠️ Mantenimiento preventivo
+        </label>
+        <label class="radio-opt" id="st-diagnostico" onclick="setSubtype('diagnostico')">
+          <div class="rdot"></div>🩺 Diagnóstico y reparación
+        </label>
+        <label class="radio-opt" id="st-mejora" onclick="setSubtype('mejora')">
+          <div class="rdot"></div>⚡ Mejora
+        </label>
+      </div>
+    </div>
+
+    <!-- ── Subtipo: Mantenimiento preventivo ── -->
+    <div class="card sub-panel" id="panel-mantenimiento">
+      <h3>🛠️ Mantenimiento preventivo</h3>
+      <div class="form-grid">
+        <div class="field"><label>Cantidad de impresoras</label><input type="number" id="sv-printers-qty" value="1" min="1" step="1" /></div>
+        <div class="field">
+          <label>Ubicación</label>
+          <select id="sv-mant-ubicacion">
+            <option value="taller">En taller</option>
+            <option value="domicilio">A domicilio</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Frecuencia</label>
+          <select id="sv-frecuencia">
+            <option value="unica">Única vez</option>
+            <option value="mensual">Contrato mensual</option>
+            <option value="trimestral">Contrato trimestral</option>
+            <option value="semestral">Contrato semestral</option>
+          </select>
+        </div>
+      </div>
+      <p class="hint">Precio base por impresora con descuento por cantidad y por contrato recurrente. Configurá los montos en ⚙️ Configuración.</p>
+    </div>
+
+    <!-- ── Subtipo: Diagnóstico y reparación ── -->
+    <div class="card sub-panel" id="panel-diagnostico" style="display:none">
+      <h3>🩺 Diagnóstico y reparación</h3>
+      <div class="field" style="margin-bottom:12px">
+        <label>Falla (seleccioná las que apliquen)</label>
+        <div class="chk-grid" id="sv-fallas">
+          <label class="chk"><input type="checkbox" value="no_extruye" /> No extruye</label>
+          <label class="chk"><input type="checkbox" value="no_adhiere" /> No adhiere a la cama</label>
+          <label class="chk"><input type="checkbox" value="layer_shifting" /> Layer shifting</label>
+          <label class="chk"><input type="checkbox" value="no_enciende" /> No enciende</label>
+          <label class="chk"><input type="checkbox" value="error_firmware" /> Error de firmware</label>
+          <label class="chk"><input type="checkbox" value="otro" onchange="toggleOtro('sv-falla-otro',this)" /> Otro</label>
+        </div>
+        <input type="text" id="sv-falla-otro" placeholder="Describí la falla..." style="display:none;margin-top:8px" />
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label>Ubicación</label>
+          <select id="sv-diag-ubicacion">
+            <option value="taller">En taller</option>
+            <option value="domicilio">A domicilio</option>
+          </select>
+        </div>
+        <div class="field"><label>Repuestos a costo ($)</label><input type="number" id="sv-repuestos-costo" value="0" min="0" step="500" /></div>
+        <div class="field"><label>Mano de obra ($) <span class="hint-inline">0 = default</span></label><input type="number" id="sv-mano-obra" value="0" min="0" step="500" /></div>
+      </div>
+      <label class="toggle-row" style="margin-top:12px">
+        <input type="checkbox" id="sv-reparacion-aprobada" />
+        <span>El cliente aprobó la reparación (se descuenta el fee de diagnóstico del total)</span>
+      </label>
+      <p class="hint">Fee de diagnóstico fijo + repuestos a costo + mano de obra. Configurá los montos en ⚙️ Configuración.</p>
+    </div>
+
+    <!-- ── Subtipo: Mejora ── -->
+    <div class="card sub-panel" id="panel-mejora" style="display:none">
+      <h3>⚡ Mejora</h3>
+      <div class="field" style="margin-bottom:12px">
+        <label>Mejora deseada (seleccioná las que apliquen)</label>
+        <div class="chk-grid" id="sv-mejoras">
+          <label class="chk"><input type="checkbox" value="hotend" /> Hotend</label>
+          <label class="chk"><input type="checkbox" value="sensor_filamento" /> Sensor de filamento</label>
+          <label class="chk"><input type="checkbox" value="direct_drive" /> Direct drive</label>
+          <label class="chk"><input type="checkbox" value="klipper" /> Pasaje a Klipper</label>
+          <label class="chk"><input type="checkbox" value="nivelado_auto" /> Nivelado automático</label>
+          <label class="chk"><input type="checkbox" value="otro" onchange="toggleOtro('sv-mejora-otro',this)" /> Otro</label>
+        </div>
+        <input type="text" id="sv-mejora-otro" placeholder="Describí la mejora..." style="display:none;margin-top:8px" />
+      </div>
+      <div class="field" style="margin-bottom:12px">
+        <label>Repuesto</label>
+        <div class="radio-group">
+          <label class="radio-opt active" id="rp-cliente" onclick="setRepuestoPor('cliente')"><div class="rdot"></div>Lo trae el cliente</label>
+          <label class="radio-opt" id="rp-fluidez" onclick="setRepuestoPor('fluidez')"><div class="rdot"></div>Lo cotiza Fluidez3d</label>
+        </div>
+      </div>
+      <div class="form-grid" id="sv-repuesto-fluidez-row" style="display:none">
+        <div class="field"><label>Descripción del repuesto</label><input type="text" id="sv-repuesto-desc" placeholder="Ej: Hotend all-metal, placa Klipper..." /></div>
+        <div class="field"><label>Costo del repuesto ($)</label><input type="number" id="sv-repuesto-costo" value="0" min="0" step="500" /></div>
+      </div>
+      <p class="hint">Costo del repuesto (si lo cotiza Fluidez3d) + mano de obra fija por tipo de mejora. Configurá los montos en ⚙️ Configuración.</p>
+    </div>
+
+    <!-- ── Nota y IVA ── -->
+    <div class="card">
+      <div class="form-grid" style="grid-template-columns:2fr 1fr">
+        <div class="field"><label>Nota / detalle adicional (opcional)</label><input type="text" id="sv-descripcion" placeholder="Aparecerá en el presupuesto..." /></div>
+        <div class="field">
+          <label>IVA</label>
+          <label class="toggle-row" id="sv-iva-toggle-row">
+            <input type="checkbox" id="sv-iva" onchange="toggleSvIva()" />
+            <span>Incluir IVA 21%</span>
+          </label>
+          <div id="sv-iva-pct-row" style="display:none;margin-top:8px">
+            <div class="srow"><input type="range" id="sv-iva-pct" min="1" max="27" step="1" value="21" oninput="sv('sv-iva-pct','sv-iva-v',0)" /><span class="sval" id="sv-iva-v">21%</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:12px">
+      <button class="btn btn-primary" onclick="calcularServicio()" style="font-size:.9rem;padding:12px 28px">🚀 Calcular Servicio</button>
+    </div>
+
+    <!-- ── Resultado del servicio ── -->
+    <div id="sv-results" style="display:none;flex-direction:column;gap:22px;margin-top:22px">
+      <div class="card">
+        <h3>🧾 Detalle del servicio</h3>
+        <div class="tbl-wrap" style="margin-top:10px">
+          <table>
+            <thead><tr><th>Detalle</th><th style="text-align:right">Cant.</th><th style="text-align:right">Precio unit.</th><th style="text-align:right">Subtotal</th></tr></thead>
+            <tbody id="sv-items-body"></tbody>
+          </table>
+        </div>
+        <div class="pv-display" style="margin-top:16px">
+          <div>
+            <div style="font-size:.68rem;font-weight:700;color:var(--t2);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px" id="sv-total-label">Total del servicio</div>
+            <div style="font-size:2.2rem;font-weight:800;color:var(--a2);letter-spacing:-.02em" id="sv-total">—</div>
+            <div style="font-size:.8rem;color:var(--t3);margin-top:4px" id="sv-iva-info"></div>
+          </div>
+          <div style="margin-left:auto;font-size:.75rem;color:var(--t3);max-width:220px;line-height:1.5">Este es el precio que verá el cliente en el PDF de presupuesto.</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <button class="btn btn-green" onclick="aprobarServicio()">✅ Aprobar + Crear Orden</button>
+        <button class="btn btn-outline" onclick="exportarPDFServicio()">📄 PDF Cliente</button>
+        <button class="btn btn-wa" onclick="compartirWhatsAppServicio()">📲 Compartir por WhatsApp</button>
+      </div>
+    </div>
+  </div><!-- /mode-servicio -->
 </div>
 
 <!-- ═══ IMPRESORAS ═════════════════════════════════════════════════════════ -->
@@ -623,6 +813,36 @@
       <h4>📦 Logística</h4>
       <div class="form-grid">
         <div class="field"><label>Embalaje / Logística ($)</label><input type="number" id="cfg-pack" value="1200" step="100" /></div>
+      </div>
+    </div>
+    <div class="cfg-group">
+      <h4>🛠️ Servicio · Mantenimiento preventivo</h4>
+      <div class="form-grid">
+        <div class="field"><label>Base por impresora ($)</label><input type="number" id="cfg-svc-maint-base" value="30000" step="1000" /></div>
+        <div class="field"><label>Descuento por impresora adicional (%)</label><input type="number" id="cfg-svc-qty-step" value="5" step="1" min="0" /></div>
+        <div class="field"><label>Tope descuento por cantidad (%)</label><input type="number" id="cfg-svc-qty-cap" value="25" step="1" min="0" /></div>
+        <div class="field"><label>Traslado a domicilio ($)</label><input type="number" id="cfg-svc-onsite" value="15000" step="1000" /></div>
+        <div class="field"><label>Descuento contrato mensual (%)</label><input type="number" id="cfg-svc-disc-mensual" value="15" step="1" min="0" /></div>
+        <div class="field"><label>Descuento contrato trimestral (%)</label><input type="number" id="cfg-svc-disc-trimestral" value="8" step="1" min="0" /></div>
+        <div class="field"><label>Descuento contrato semestral (%)</label><input type="number" id="cfg-svc-disc-semestral" value="5" step="1" min="0" /></div>
+      </div>
+    </div>
+    <div class="cfg-group">
+      <h4>🩺 Servicio · Diagnóstico y reparación</h4>
+      <div class="form-grid">
+        <div class="field"><label>Fee de diagnóstico ($)</label><input type="number" id="cfg-svc-diag" value="20000" step="1000" /></div>
+        <div class="field"><label>Mano de obra reparación ($)</label><input type="number" id="cfg-svc-repair-labor" value="25000" step="1000" /></div>
+      </div>
+    </div>
+    <div class="cfg-group">
+      <h4>⚡ Servicio · Mejora (mano de obra por tipo)</h4>
+      <div class="form-grid">
+        <div class="field"><label>Hotend ($)</label><input type="number" id="cfg-svc-upg-hotend" value="20000" step="1000" /></div>
+        <div class="field"><label>Sensor de filamento ($)</label><input type="number" id="cfg-svc-upg-sensor" value="15000" step="1000" /></div>
+        <div class="field"><label>Direct drive ($)</label><input type="number" id="cfg-svc-upg-dd" value="30000" step="1000" /></div>
+        <div class="field"><label>Pasaje a Klipper ($)</label><input type="number" id="cfg-svc-upg-klipper" value="40000" step="1000" /></div>
+        <div class="field"><label>Nivelado automático ($)</label><input type="number" id="cfg-svc-upg-autolevel" value="25000" step="1000" /></div>
+        <div class="field"><label>Otra mejora ($)</label><input type="number" id="cfg-svc-upg-otro" value="20000" step="1000" /></div>
       </div>
     </div>
   </div>
@@ -963,7 +1183,10 @@
   }
 
   document.addEventListener('click',e=>{
-    if(!e.target.closest('.autocomplete-wrap')) $('ac-clients')?.classList.remove('open');
+    if(!e.target.closest('.autocomplete-wrap')){
+      $('ac-clients')?.classList.remove('open');
+      $('ac-clients-sv')?.classList.remove('open');
+    }
   });
 
   // ─── HISTORIAL ─────────────────────────────────────────────────────────────
@@ -1312,6 +1535,168 @@
     window.open(url,'_blank');
   }
 
+  // ─── SERVICIOS (mantenimiento / diagnóstico / mejora) ───────────────────────
+  let svcSubtype = 'mantenimiento';
+  let repuestoPor = 'cliente';
+
+  function setQuoteType(t) {
+    $('qt-impresion').classList.toggle('active', t==='impresion');
+    $('qt-servicio').classList.toggle('active', t==='servicio');
+    $('mode-impresion').style.display = t==='impresion' ? 'block' : 'none';
+    $('mode-servicio').style.display  = t==='servicio' ? 'block' : 'none';
+  }
+
+  function setSubtype(st) {
+    svcSubtype = st;
+    ['mantenimiento','diagnostico','mejora'].forEach(s=>{
+      $(`st-${s}`).classList.toggle('active', s===st);
+      $(`panel-${s}`).style.display = s===st ? 'block' : 'none';
+    });
+  }
+
+  function setRepuestoPor(v) {
+    repuestoPor = v;
+    $('rp-cliente').classList.toggle('active', v==='cliente');
+    $('rp-fluidez').classList.toggle('active', v==='fluidez');
+    $('sv-repuesto-fluidez-row').style.display = v==='fluidez' ? 'grid' : 'none';
+  }
+
+  function toggleOtro(inputId, chk) { $(inputId).style.display = chk.checked ? 'block' : 'none'; }
+  function toggleSvIva() { $('sv-iva-pct-row').style.display = $('sv-iva').checked ? 'block' : 'none'; }
+
+  function checkedValues(containerId) {
+    return [...$(containerId).querySelectorAll('input[type=checkbox]:checked')].map(c=>c.value);
+  }
+
+  // Autocomplete cliente (modo servicio)
+  function buscarClienteSv(val) {
+    const dd=$('ac-clients-sv');
+    if(!val.trim()||val.length<2){dd.classList.remove('open');return;}
+    const matches=S.clients.filter(c=>c.name.toLowerCase().includes(val.toLowerCase())).slice(0,6);
+    if(!matches.length){dd.classList.remove('open');return;}
+    dd.innerHTML=matches.map(c=>`<div class="ac-item" onclick="seleccionarClienteSv('${c.name.replace(/'/g,"\\'")}')">
+      ${c.name}${c.phone?` · ${c.phone}`:''}</div>`).join('');
+    dd.classList.add('open');
+  }
+  function seleccionarClienteSv(name){$('sv-client').value=name;$('ac-clients-sv').classList.remove('open');}
+
+  function buildServiceBody() {
+    const ivaOn=$('sv-iva').checked;
+    const ivaPct=ivaOn?(parseFloat($('sv-iva-pct').value)||21):0;
+    const body={
+      client_name:$('sv-client').value||'',
+      subtype:svcSubtype,
+      equipo:$('sv-equipo').value.trim(),
+      descripcion:$('sv-descripcion').value.trim(),
+      iva_pct:ivaPct,
+    };
+    if(svcSubtype==='mantenimiento'){
+      body.printers_qty=Math.max(1,parseInt($('sv-printers-qty').value)||1);
+      body.ubicacion=$('sv-mant-ubicacion').value;
+      body.frecuencia=$('sv-frecuencia').value;
+    } else if(svcSubtype==='diagnostico'){
+      body.fallas=checkedValues('sv-fallas');
+      body.falla_otro=$('sv-falla-otro').value.trim();
+      body.ubicacion=$('sv-diag-ubicacion').value;
+      body.repuestos_costo=+$('sv-repuestos-costo').value||0;
+      body.mano_obra=+$('sv-mano-obra').value||0;
+      body.reparacion_aprobada=$('sv-reparacion-aprobada').checked;
+    } else if(svcSubtype==='mejora'){
+      body.mejoras=checkedValues('sv-mejoras');
+      body.mejora_otro=$('sv-mejora-otro').value.trim();
+      body.repuesto_por=repuestoPor;
+      body.repuesto_desc=$('sv-repuesto-desc').value.trim();
+      body.repuesto_costo_mejora=+$('sv-repuesto-costo').value||0;
+    }
+    return body;
+  }
+
+  async function calcularServicio() {
+    showAlert('q-alert','');
+    const body=buildServiceBody();
+    if(!body.equipo){showAlert('q-alert','Ingresá la marca/modelo de la impresora.');return;}
+    if(svcSubtype==='mejora' && body.mejoras.length===0){showAlert('q-alert','Seleccioná al menos una mejora.');return;}
+    try {
+      S.svcQuote=await api('/api/service-quote',{method:'POST',body:JSON.stringify(body)});
+      renderServiceResults(S.svcQuote);
+      $('sv-results').style.display='flex';
+      $('sv-results').scrollIntoView({behavior:'smooth',block:'start'});
+    } catch(e){showAlert('q-alert',`❌ ${e.message}`);}
+  }
+
+  function renderServiceResults(q) {
+    $('sv-items-body').innerHTML=q.items.map(i=>`<tr>
+      <td>${i.name}</td>
+      <td style="text-align:right">${i.qty}</td>
+      <td style="text-align:right">${fmtMoney(i.price)}</td>
+      <td style="text-align:right">${fmtMoney(i.qty*i.price)}</td>
+    </tr>`).join('');
+    $('sv-total-label').textContent=`Total — ${q.subtype_label}`;
+    $('sv-total').textContent=fmtMoney(q.total);
+    const ivaPct=q.service?.iva_pct||0;
+    $('sv-iva-info').textContent = ivaPct>0 ? `Con IVA ${ivaPct}%: ${fmtMoney(q.total*(1+ivaPct/100))}` : '';
+  }
+
+  async function exportarPDFServicio() {
+    if(!S.svcQuote){alert('Calculá primero el servicio.');return;}
+    const q=S.svcQuote;
+    const ivaPct=q.service?.iva_pct||0;
+    const body={
+      quote_id:q.quote_id,
+      quote_type:'servicio',
+      client_name:$('sv-client').value||'Cliente',
+      printer_name:q.equipo,
+      equipo:q.equipo,
+      descripcion:q.descripcion_natural||q.descripcion||'',
+      cantidad:1,
+      precio_venta_seleccionado:q.total,
+      precio_directo:q.total,
+      modalidad_venta:q.subtype_label,
+      iva_pct:ivaPct,
+      is_seller:false,
+      items_extra:q.items||[],
+    };
+    try {
+      const r=await fetch('/api/quote/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      if(!r.ok) throw new Error('Error generando PDF');
+      const blob=await r.blob();
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url; a.download=`presupuesto_fluidez3d_${body.client_name}_servicio.pdf`; a.click();
+      URL.revokeObjectURL(url);
+    } catch(e){showAlert('q-alert',`❌ ${e.message}`);}
+  }
+
+  async function aprobarServicio() {
+    if(!S.svcQuote){alert('Calculá primero el servicio.');return;}
+    const q=S.svcQuote;
+    $('mc-title').textContent='✅ Aprobar Servicio';
+    $('mc-body').innerHTML=`¿Confirmás la aprobación de <strong>${q.subtype_label}</strong> para <strong>${q.equipo}</strong>? Se creará una orden de trabajo por <strong>${fmtMoney(q.total)}</strong>.`;
+    $('mc-ok').onclick=async()=>{
+      try {
+        await api(`/api/quotes/${q.quote_id}/approve`,{method:'POST',body:JSON.stringify({quote_id:q.quote_id,create_order:true})});
+        closeModal('modal-confirm');
+        showAlert('q-alert','✅ Servicio aprobado y orden de trabajo creada.',true);
+      } catch(e){closeModal('modal-confirm');showAlert('q-alert',`❌ ${e.message}`);}
+    };
+    openModal('modal-confirm');
+  }
+
+  function compartirWhatsAppServicio() {
+    if(!S.svcQuote){alert('Calculá primero el servicio.');return;}
+    const q=S.svcQuote;
+    const client=$('sv-client').value||'';
+    const ivaPct=q.service?.iva_pct||0;
+    let msg=`*Presupuesto Fluidez3d* 🔧\n`;
+    if(client) msg+=`Cliente: ${client}\n`;
+    msg+=`${q.descripcion_natural||q.descripcion||q.subtype_label}\n\n`;
+    q.items.forEach(i=>{ msg+=`• ${i.name}${i.qty>1?` x${i.qty}`:''}: ${fmtMoney(i.qty*i.price)}\n`; });
+    msg+=`\n💰 *Total: ${fmtMoney(q.total)}*\n`;
+    if(ivaPct>0) msg+=`Con IVA ${ivaPct}%: ${fmtMoney(q.total*(1+ivaPct/100))}\n`;
+    msg+=`\n_Válido por 7 días hábiles_\n_Fluidez3d · Fabricación Aditiva Profesional_`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`,'_blank');
+  }
+
   // ─── PRINTERS ──────────────────────────────────────────────────────────────
   function renderPrinters() {
     const cph=p=>(p.cost_purchase*(1+p.maintenance_pct/100))/Math.max(1,p.useful_hours);
@@ -1507,10 +1892,33 @@
     if(c.c_pack)$('cfg-pack').value=c.c_pack;
     if(c.comision_ml_pct){$('cfg-mlc').value=c.comision_ml_pct;sv('cfg-mlc','cfg-mlc-v',1);}
     if(c.iibb_pct){$('cfg-iibb').value=c.iibb_pct;sv('cfg-iibb','cfg-iibb-v',1);}
+    // Servicios
+    const svcMap={
+      'cfg-svc-maint-base':'svc_maint_base','cfg-svc-qty-step':'svc_maint_qty_disc_step',
+      'cfg-svc-qty-cap':'svc_maint_qty_disc_cap','cfg-svc-onsite':'svc_onsite_surcharge',
+      'cfg-svc-disc-mensual':'svc_disc_mensual','cfg-svc-disc-trimestral':'svc_disc_trimestral',
+      'cfg-svc-disc-semestral':'svc_disc_semestral','cfg-svc-diag':'svc_diag_fee',
+      'cfg-svc-repair-labor':'svc_repair_labor','cfg-svc-upg-hotend':'svc_upg_hotend',
+      'cfg-svc-upg-sensor':'svc_upg_filament_sensor','cfg-svc-upg-dd':'svc_upg_direct_drive',
+      'cfg-svc-upg-klipper':'svc_upg_klipper','cfg-svc-upg-autolevel':'svc_upg_autolevel',
+      'cfg-svc-upg-otro':'svc_upg_otro',
+    };
+    Object.entries(svcMap).forEach(([id,key])=>{ if(c[key]!==undefined && $(id)) $(id).value=c[key]; });
   }
 
   async function saveConfig() {
+    const svcMap={
+      'cfg-svc-maint-base':'svc_maint_base','cfg-svc-qty-step':'svc_maint_qty_disc_step',
+      'cfg-svc-qty-cap':'svc_maint_qty_disc_cap','cfg-svc-onsite':'svc_onsite_surcharge',
+      'cfg-svc-disc-mensual':'svc_disc_mensual','cfg-svc-disc-trimestral':'svc_disc_trimestral',
+      'cfg-svc-disc-semestral':'svc_disc_semestral','cfg-svc-diag':'svc_diag_fee',
+      'cfg-svc-repair-labor':'svc_repair_labor','cfg-svc-upg-hotend':'svc_upg_hotend',
+      'cfg-svc-upg-sensor':'svc_upg_filament_sensor','cfg-svc-upg-dd':'svc_upg_direct_drive',
+      'cfg-svc-upg-klipper':'svc_upg_klipper','cfg-svc-upg-autolevel':'svc_upg_autolevel',
+      'cfg-svc-upg-otro':'svc_upg_otro',
+    };
     const body={monotributo_cuota:$('cfg-mono').value,horas_mensuales:$('cfg-horas').value,p_kwh:$('cfg-kwh').value,s_hora:$('cfg-shora').value,c_pack:$('cfg-pack').value,comision_ml_pct:$('cfg-mlc').value,iibb_pct:$('cfg-iibb').value};
+    Object.entries(svcMap).forEach(([id,key])=>{ if($(id)) body[key]=$(id).value; });
     try {
       S.config=await api('/api/config',{method:'PUT',body:JSON.stringify(body)});
       showAlert('cfg-alert','✅ Configuración guardada correctamente.',true);

@@ -275,6 +275,9 @@ class ApproveRequest(BaseModel):
 
 class PdfRequest(BaseModel):
     quote_id: Optional[int] = None
+    quote_type: str = "impresion"   # "impresion" | "servicio"
+    equipo: str = ""                 # marca/modelo (service quotes)
+    items_title: str = ""            # optional override for the items table title
     client_name: str = ""
     printer_name: str = ""
     material: str = ""
@@ -319,6 +322,33 @@ def regenerate_pdf(id: int):
         qd = json.loads(row["quote_data"])
     except Exception:
         raise HTTPException(400, "Datos de cotización inválidos")
+
+    # Service quotes reuse the same generator with quote_type="servicio".
+    if qd.get("quote_type") == "servicio":
+        inp = qd.get("inputs", {})
+        data = {
+            "quote_id":     id,
+            "quote_type":   "servicio",
+            "client_name":  row.get("client_name", ""),
+            "printer_name": qd.get("equipo", ""),
+            "equipo":       qd.get("equipo", ""),
+            "descripcion":  qd.get("descripcion_natural", ""),
+            "cantidad":     1,
+            "precio_venta_seleccionado": qd.get("total", 0),
+            "precio_directo":            qd.get("total", 0),
+            "modalidad_venta":           qd.get("subtype_label", "Servicio"),
+            "iva_pct":      inp.get("iva_pct", 0),
+            "is_seller":    False,
+            "items_extra":  qd.get("items", inp.get("items_extra", [])),
+        }
+        pdf_bytes = generate_quote_pdf(data)
+        client = row.get("client_name") or "cliente"
+        filename = f"presupuesto_fluidez3d_{client}_#{id}.pdf"
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        )
 
     f = qd.get("filament", {})
     p = qd.get("printer", {})
@@ -499,6 +529,261 @@ def generate_pdf(req: PdfRequest):
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# SERVICE QUOTES (mantenimiento / diagnóstico / mejora)
+#
+# Reuse the SAME invoice generator (generate_quote_pdf via /api/quote/pdf) and
+# the SAME generic line-item model (descripción, cantidad, precio unitario,
+# subtotal → items_extra). This is not a second billing system: it only builds
+# the line items and a natural-language description, then feeds them to the
+# existing PDF flow with quote_type="servicio" so the printing-only columns
+# (material / gramos / tiempo) are hidden.
+# ─────────────────────────────────────────────────────────────────────────────
+
+SERVICE_LABELS = {
+    "mantenimiento": "Mantenimiento preventivo",
+    "diagnostico":   "Diagnóstico y reparación",
+    "mejora":        "Mejora",
+}
+
+FALLA_LABELS = {
+    "no_extruye":     "no extruye",
+    "no_adhiere":     "no adhiere a la cama",
+    "layer_shifting": "layer shifting",
+    "no_enciende":    "no enciende",
+    "error_firmware": "error de firmware",
+    "otro":           "otro",
+}
+
+MEJORA_LABELS = {
+    "hotend":           "hotend",
+    "sensor_filamento": "sensor de filamento",
+    "direct_drive":     "direct drive",
+    "klipper":          "pasaje a Klipper",
+    "nivelado_auto":    "nivelado automático",
+    "otro":             "otro",
+}
+
+MEJORA_CFG_KEY = {
+    "hotend":           "svc_upg_hotend",
+    "sensor_filamento": "svc_upg_filament_sensor",
+    "direct_drive":     "svc_upg_direct_drive",
+    "klipper":          "svc_upg_klipper",
+    "nivelado_auto":    "svc_upg_autolevel",
+    "otro":             "svc_upg_otro",
+}
+
+FREQ_LABELS = {
+    "unica":      "visita única",
+    "mensual":    "contrato mensual",
+    "trimestral": "contrato trimestral",
+    "semestral":  "contrato semestral",
+}
+
+FREQ_DISC_KEY = {
+    "mensual":    "svc_disc_mensual",
+    "trimestral": "svc_disc_trimestral",
+    "semestral":  "svc_disc_semestral",
+}
+
+
+class ServiceQuoteRequest(BaseModel):
+    client_name: str = ""
+    subtype: str                       # mantenimiento | diagnostico | mejora
+    equipo: str = ""                   # marca/modelo
+    ubicacion: str = "taller"          # taller | domicilio
+    descripcion: str = ""              # optional free-text note
+    iva_pct: float = 0.0
+    # ── Mantenimiento preventivo ──
+    printers_qty: int = 1
+    frecuencia: str = "unica"          # unica | mensual | trimestral | semestral
+    # ── Diagnóstico y reparación ──
+    fallas: list[str] = []
+    falla_otro: str = ""
+    repuestos_costo: float = 0
+    mano_obra: float = 0               # 0 → usa el default de config
+    reparacion_aprobada: bool = False
+    # ── Mejora ──
+    mejoras: list[str] = []
+    mejora_otro: str = ""
+    repuesto_por: str = "cliente"      # cliente | fluidez
+    repuesto_desc: str = ""
+    repuesto_costo_mejora: float = 0
+
+
+class ServiceApproveRequest(BaseModel):
+    quote_id: int
+    create_order: bool = True
+
+
+def _compute_service_quote(req: ServiceQuoteRequest, cfg: dict) -> dict:
+    """Build the generic line items + total for a service quote."""
+
+    def _c(key, default=0.0):
+        try:
+            return float(cfg.get(key, default))
+        except (TypeError, ValueError):
+            return float(default)
+
+    subtype = req.subtype
+    label   = SERVICE_LABELS.get(subtype)
+    if not label:
+        raise HTTPException(400, "Subtipo de servicio inválido")
+
+    equipo   = (req.equipo or "").strip() or "Equipo sin especificar"
+    domicilio = req.ubicacion == "domicilio"
+    onsite    = _c("svc_onsite_surcharge")
+
+    items: list[dict] = []
+    natural = f"{label} — {equipo}"
+
+    if subtype == "mantenimiento":
+        base = _c("svc_maint_base")
+        qty  = max(1, req.printers_qty)
+        step = _c("svc_maint_qty_disc_step")
+        cap  = _c("svc_maint_qty_disc_cap")
+        qty_disc = min(cap, (qty - 1) * step) / 100.0
+        freq = req.frecuencia if req.frecuencia in FREQ_LABELS else "unica"
+        freq_disc = _c(FREQ_DISC_KEY[freq]) / 100.0 if freq in FREQ_DISC_KEY else 0.0
+        unit = round(base * (1 - qty_disc) * (1 - freq_disc), 2)
+
+        freq_note = f" · {FREQ_LABELS[freq]}"
+        items.append({
+            "name":  f"Mantenimiento preventivo — {equipo}{freq_note}",
+            "qty":   qty,
+            "price": unit,
+        })
+        if domicilio:
+            items.append({"name": "Traslado / servicio a domicilio", "qty": 1, "price": onsite})
+
+    elif subtype == "diagnostico":
+        diag  = _c("svc_diag_fee")
+        labor = req.mano_obra if req.mano_obra > 0 else _c("svc_repair_labor")
+
+        falla_txt = _labels_join(req.fallas, FALLA_LABELS, req.falla_otro)
+        natural = f"{label} — {equipo}" + (f" ({falla_txt})" if falla_txt else "")
+
+        items.append({
+            "name":  f"Diagnóstico — {equipo}" + (f" ({falla_txt})" if falla_txt else ""),
+            "qty":   1,
+            "price": diag,
+        })
+        if req.repuestos_costo and req.repuestos_costo > 0:
+            items.append({"name": "Repuestos (a costo)", "qty": 1, "price": round(req.repuestos_costo, 2)})
+        items.append({"name": "Mano de obra — reparación", "qty": 1, "price": round(labor, 2)})
+        if domicilio:
+            items.append({"name": "Traslado / servicio a domicilio", "qty": 1, "price": onsite})
+        if req.reparacion_aprobada:
+            items.append({
+                "name":  "Descuento fee de diagnóstico (reparación aprobada)",
+                "qty":   1,
+                "price": -diag,
+            })
+
+    elif subtype == "mejora":
+        mejora_txt = _labels_join(req.mejoras, MEJORA_LABELS, req.mejora_otro)
+        natural = f"{label} — {equipo}" + (f" ({mejora_txt})" if mejora_txt else "")
+
+        selected = [m for m in req.mejoras if m in MEJORA_CFG_KEY]
+        if not selected:
+            raise HTTPException(400, "Seleccioná al menos una mejora")
+        for m in selected:
+            m_label = MEJORA_LABELS[m]
+            if m == "otro" and req.mejora_otro.strip():
+                m_label = req.mejora_otro.strip()
+            items.append({
+                "name":  f"Mejora: {m_label} — {equipo}",
+                "qty":   1,
+                "price": round(_c(MEJORA_CFG_KEY[m]), 2),
+            })
+        if req.repuesto_por == "fluidez" and req.repuesto_costo_mejora and req.repuesto_costo_mejora > 0:
+            rep_name = req.repuesto_desc.strip() or "insumo"
+            items.append({
+                "name":  f"Repuesto: {rep_name} (cotizado por Fluidez3d)",
+                "qty":   1,
+                "price": round(req.repuesto_costo_mejora, 2),
+            })
+
+    total = round(sum(i["qty"] * i["price"] for i in items), 2)
+
+    return {
+        "subtype":       subtype,
+        "subtype_label": label,
+        "equipo":        equipo,
+        "items":         items,
+        "total":         total,
+        "descripcion":   natural,
+    }
+
+
+def _labels_join(keys: list[str], mapping: dict, otro_text: str = "") -> str:
+    parts = []
+    for k in keys:
+        if k == "otro":
+            parts.append(otro_text.strip() or mapping.get("otro", "otro"))
+        elif k in mapping:
+            parts.append(mapping[k])
+    return ", ".join(parts)
+
+
+@app.post("/api/service-quote")
+def calculate_service_quote(req: ServiceQuoteRequest):
+    cfg  = db.get_config()
+    calc = _compute_service_quote(req, cfg)
+
+    # Persist using the same quotes table so it appears in Historial / Dashboard.
+    # printer.name / filament.material feed the existing history readers.
+    result = {
+        "quote_type":     "servicio",
+        "service":        req.model_dump(),
+        "subtype":        calc["subtype"],
+        "subtype_label":  calc["subtype_label"],
+        "equipo":         calc["equipo"],
+        "items":          calc["items"],
+        "total":          calc["total"],
+        "precio_directo": calc["total"],
+        "c_riesgo":       calc["total"],
+        "printer":        {"name": calc["equipo"]},
+        "filament":       {"material": calc["subtype_label"]},
+        "descripcion_natural": calc["descripcion"],
+        "inputs": {
+            "cantidad":    1,
+            "iva_pct":     req.iva_pct,
+            "items_extra": calc["items"],
+            "descripcion": calc["descripcion"],
+        },
+    }
+    quote_id = db.save_quote(req.client_name, None, None, result)
+    result["quote_id"] = quote_id
+    return result
+
+
+@app.post("/api/quotes/{id}/approve")
+def approve_service_quote(id: int, req: ServiceApproveRequest):
+    row = db.get_quote(id)
+    if not row:
+        raise HTTPException(404, "Cotización no encontrada")
+    db.approve_quote(id)
+    order_id = None
+    if req.create_order:
+        try:
+            qd = json.loads(row["quote_data"])
+        except Exception:
+            qd = {}
+        order_id = db.create_order({
+            "quote_id":      id,
+            "client_name":   row.get("client_name") or "Sin especificar",
+            "printer_name":  qd.get("equipo") or qd.get("printer", {}).get("name", ""),
+            "material":      qd.get("subtype_label") or qd.get("filament", {}).get("material", ""),
+            "color":         "",
+            "weight":        0,
+            "price_directo": qd.get("total") or qd.get("precio_directo", 0),
+            "price_ml":      0,
+            "notes":         qd.get("descripcion_natural", ""),
+        })
+    return {"ok": True, "order_id": order_id}
 
 
 # ─────────────────────────────────────────────────────────────────────────────

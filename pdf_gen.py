@@ -151,6 +151,12 @@ def generate_quote_pdf(data: dict) -> bytes:
     # ── Data ──────────────────────────────────────────────────────────────────
     story = []
 
+    # quote_type: "impresion" (default) reuses the full printing layout;
+    # "servicio" hides the printing-only specs (material / gramos / tiempo)
+    # and drives the invoice from the generic line-item table instead.
+    quote_type = str(data.get("quote_type") or "impresion").lower()
+    is_service = quote_type == "servicio"
+
     date_str  = datetime.now().strftime("%d/%m/%Y   %H:%M")
     quote_id  = str(data.get("quote_id") or "—")
     client    = str(data.get("client_name") or "Sin especificar")
@@ -214,7 +220,7 @@ def generate_quote_pdf(data: dict) -> bytes:
         [
             [_p("CLIENTE", ik_s),           _p("N° PRESUPUESTO", ik_s)],
             [_p(client, iv_s),              _p(f"# {quote_id}", iv_s)],
-            [_p("IMPRESORA / EQUIPO", ik_s), _p("FECHA DE EMISIÓN", ik_s)],
+            [_p("EQUIPO" if is_service else "IMPRESORA / EQUIPO", ik_s), _p("FECHA DE EMISIÓN", ik_s)],
             [_p(printer, iv_s),             _p(date_str, iv_s)],
         ],
         colWidths=[hf, hf],
@@ -234,37 +240,40 @@ def generate_quote_pdf(data: dict) -> bytes:
     story.append(Spacer(1, 0.5 * cm))
 
     # ── 3. ESPECIFICACIONES ───────────────────────────────────────────────────
-    story.append(_p("▸  ESPECIFICACIONES DEL TRABAJO", sec_s))
+    # Printing-only block: material / gramos / tiempo. For service quotes these
+    # columns are omitted entirely (never shown empty), per the generic model.
+    if not is_service:
+        story.append(_p("▸  ESPECIFICACIONES DEL TRABAJO", sec_s))
 
-    spec_lbls = ["Material", "Marca", "Color", "Peso estimado", "Tiempo impresión"]
-    spec_vals = [
-        material, brand, color_mat,
-        f"{weight:.0f} g",
-        f"{t_h:.1f} h" if t_h else "—",
-    ]
-    if cantidad > 1:
-        spec_lbls.append("Cantidad")
-        spec_vals.append(f"{cantidad} unid.")
+        spec_lbls = ["Material", "Marca", "Color", "Peso estimado", "Tiempo impresión"]
+        spec_vals = [
+            material, brand, color_mat,
+            f"{weight:.0f} g",
+            f"{t_h:.1f} h" if t_h else "—",
+        ]
+        if cantidad > 1:
+            spec_lbls.append("Cantidad")
+            spec_vals.append(f"{cantidad} unid.")
 
-    n_sc = len(spec_lbls)
-    sc_w = W / n_sc
-    specs = Table(
-        [
-            [_p(l, sh_s) for l in spec_lbls],
-            [_p(v, sv_s) for v in spec_vals],
-        ],
-        colWidths=[sc_w] * n_sc,
-    )
-    specs.setStyle(TableStyle([
-        ("BACKGROUND",    (0, 0), (-1, 0), ACCENT),
-        ("BACKGROUND",    (0, 1), (-1, 1), LIGHT),
-        ("TOPPADDING",    (0, 0), (-1, -1), 9),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
-        ("LEFTPADDING",   (0, 0), (-1, -1), 4),
-        ("RIGHTPADDING",  (0, 0), (-1, -1), 4),
-        ("GRID",          (0, 0), (-1, -1), 0.5, BORDER),
-    ]))
-    story.append(specs)
+        n_sc = len(spec_lbls)
+        sc_w = W / n_sc
+        specs = Table(
+            [
+                [_p(l, sh_s) for l in spec_lbls],
+                [_p(v, sv_s) for v in spec_vals],
+            ],
+            colWidths=[sc_w] * n_sc,
+        )
+        specs.setStyle(TableStyle([
+            ("BACKGROUND",    (0, 0), (-1, 0), ACCENT),
+            ("BACKGROUND",    (0, 1), (-1, 1), LIGHT),
+            ("TOPPADDING",    (0, 0), (-1, -1), 9),
+            ("BOTTOMPADDING", (0, 0), (-1, -1), 9),
+            ("LEFTPADDING",   (0, 0), (-1, -1), 4),
+            ("RIGHTPADDING",  (0, 0), (-1, -1), 4),
+            ("GRID",          (0, 0), (-1, -1), 0.5, BORDER),
+        ]))
+        story.append(specs)
 
     # ── 4. DESCRIPCIÓN ────────────────────────────────────────────────────────
     desc = (data.get("descripcion") or "").strip()
@@ -289,9 +298,13 @@ def generate_quote_pdf(data: dict) -> bytes:
     items_extra = data.get("items_extra") or []
     if items_extra:
         story.append(Spacer(1, 0.4 * cm))
-        story.append(_p("▸  ÍTEMS ADICIONALES / ACCESORIOS", sec_s))
+        items_title = data.get("items_title") or (
+            "DETALLE DEL SERVICIO" if is_service else "ÍTEMS ADICIONALES / ACCESORIOS"
+        )
+        item_col_hdr = "Detalle" if is_service else "Ítem / Accesorio"
+        story.append(_p(f"▸  {items_title}", sec_s))
         ext_rows = [[
-            _p("Ítem / Accesorio", eh_s),
+            _p(item_col_hdr, eh_s),
             _p("Cant.", eh_s),
             _p("Precio unit.", eh_s),
             _p("Subtotal", eh_s),
@@ -305,7 +318,8 @@ def generate_quote_pdf(data: dict) -> bytes:
                 _p(_fmt(px), er_s),
                 _p(_fmt(qx * px), er_s),
             ])
-        ext_t = Table(ext_rows, colWidths=[8 * cm, 2 * cm, 3.5 * cm, W - 13.5 * cm])
+        name_w = 9.5 * cm if is_service else 8 * cm
+        ext_t = Table(ext_rows, colWidths=[name_w, 1.6 * cm, 3.3 * cm, W - name_w - 4.9 * cm])
         ext_t.setStyle(TableStyle([
             ("BACKGROUND",    (0, 0), (-1, 0),  GRAY),
             ("TEXTCOLOR",     (0, 0), (-1, 0),  WHITE),
@@ -326,7 +340,7 @@ def generate_quote_pdf(data: dict) -> bytes:
     iva_p  = float(data.get("iva_pct") or 0)
 
     price_rows = [
-        [_p(f"MODALIDAD: {modal}", pm_s)],
+        [_p(f"{'SERVICIO' if is_service else 'MODALIDAD'}: {modal}", pm_s)],
         [_p(_fmt(precio), pv_s)],
     ]
     if iva_p > 0:
