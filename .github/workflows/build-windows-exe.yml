@@ -15,6 +15,9 @@ on:
       - '.github/workflows/build-windows-exe.yml'
   workflow_dispatch: {}
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -47,3 +50,17 @@ jobs:
           name: Fluidez3d-windows
           path: dist/Fluidez3d/
           retention-days: 30
+
+      - name: Comprimir para el release
+        run: Compress-Archive -Path dist/Fluidez3d/* -DestinationPath Fluidez3d-windows.zip
+
+      - name: Publicar release descargable
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Fluidez3d ${{ github.run_number }} (${{ github.sha }})
+          body: |
+            Build automático generado desde `main` (commit ${{ github.sha }}).
+            Descargá **Fluidez3d-windows.zip**, descomprimilo y corré `Fluidez3d.exe`.
+          files: Fluidez3d-windows.zip
+          make_latest: true
