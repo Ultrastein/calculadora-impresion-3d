@@ -1,9 +1,8 @@
 import sqlite3
 import json
-import os
 from datetime import datetime
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "printgest.db")
+from paths import DB_PATH
 
 
 def get_conn():
@@ -403,9 +402,9 @@ def get_all_quotes(limit=100, search=""):
             d["precio_directo"] = qd.get("precio_directo")
             d["precio_ml"]      = qd.get("precio_ml")
             d["c_riesgo"]       = qd.get("c_riesgo")
-            d["printer_name"]   = qd.get("printer", {}).get("name", "")
-            d["material"]       = qd.get("filament", {}).get("material", "")
-            d["cantidad"]       = qd.get("inputs", {}).get("cantidad", 1)
+            d["printer_name"]   = (qd.get("printer") or {}).get("name", "")
+            d["material"]       = (qd.get("filament") or {}).get("material", "")
+            d["cantidad"]       = (qd.get("inputs") or {}).get("cantidad", 1)
         except Exception:
             pass
         del d["quote_data"]
@@ -561,7 +560,7 @@ def get_dashboard_stats():
         try:
             qd = json.loads(d["quote_data"])
             d["precio_directo"] = qd.get("precio_directo")
-            d["material"]       = qd.get("filament", {}).get("material", "")
+            d["material"]       = (qd.get("filament") or {}).get("material", "")
         except Exception:
             pass
         del d["quote_data"]
