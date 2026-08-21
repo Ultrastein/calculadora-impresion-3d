@@ -638,8 +638,12 @@
             <option value="domicilio">A domicilio</option>
           </select>
         </div>
-        <div class="field"><label>Repuestos a costo ($)</label><input type="number" id="sv-repuestos-costo" value="0" min="0" step="500" /></div>
         <div class="field"><label>Mano de obra ($) <span class="hint-inline">0 = default</span></label><input type="number" id="sv-mano-obra" value="0" min="0" step="500" /></div>
+      </div>
+      <div class="field" style="margin:12px 0">
+        <label>Repuestos (a costo) <span class="hint-inline">opcional, uno o varios</span></label>
+        <button class="btn btn-outline btn-sm" type="button" onclick="addDiagRepuesto()">+ Agregar repuesto</button>
+        <div id="sv-diag-repuestos-list" style="margin-top:8px;display:flex;flex-direction:column;gap:8px;"></div>
       </div>
       <label class="toggle-row" style="margin-top:12px">
         <input type="checkbox" id="sv-reparacion-aprobada" />
@@ -670,11 +674,12 @@
           <label class="radio-opt" id="rp-fluidez" onclick="setRepuestoPor('fluidez')"><div class="rdot"></div>Lo cotiza Fluidez3d</label>
         </div>
       </div>
-      <div class="form-grid" id="sv-repuesto-fluidez-row" style="display:none">
-        <div class="field"><label>Descripción del repuesto</label><input type="text" id="sv-repuesto-desc" placeholder="Ej: Hotend all-metal, placa Klipper..." /></div>
-        <div class="field"><label>Costo del repuesto ($)</label><input type="number" id="sv-repuesto-costo" value="0" min="0" step="500" /></div>
+      <div class="field" id="sv-repuesto-fluidez-row" style="display:none;margin-bottom:12px">
+        <label>Componentes <span class="hint-inline">uno o varios, ej: hotend + sensor de filamento</span></label>
+        <button class="btn btn-outline btn-sm" type="button" onclick="addMejoraComponente()">+ Agregar componente</button>
+        <div id="sv-mejora-componentes-list" style="margin-top:8px;display:flex;flex-direction:column;gap:8px;"></div>
       </div>
-      <p class="hint">Costo del repuesto (si lo cotiza Fluidez3d) + mano de obra fija por tipo de mejora. Configurá los montos en ⚙️ Configuración.</p>
+      <p class="hint">Costo de los componentes (si los cotiza Fluidez3d) + mano de obra fija por tipo de mejora. Configurá los montos en ⚙️ Configuración.</p>
     </div>
 
     <!-- ── Nota y IVA ── -->
@@ -1151,6 +1156,8 @@
     loadDropdowns();
     renderExtraItems();
     renderPiezas();
+    renderDiagRepuestos();
+    renderMejoraComponentes();
   }
 
   function loadDropdowns() {
@@ -1722,6 +1729,40 @@
   let svcSubtype = 'mantenimiento';
   let repuestoPor = 'cliente';
 
+  // Repuestos a costo (Diagnóstico) — mismo patrón que extraItems.
+  let svcDiagRepuestos = [];
+  function addDiagRepuesto(){svcDiagRepuestos.push({name:'',qty:1,price:0});renderDiagRepuestos();}
+  function removeDiagRepuesto(i){svcDiagRepuestos.splice(i,1);renderDiagRepuestos();}
+  function updateDiagRepuesto(i,field,val){svcDiagRepuestos[i][field]=val;}
+  function renderDiagRepuestos() {
+    const c=$('sv-diag-repuestos-list'); if(!c)return;
+    if(!svcDiagRepuestos.length){c.innerHTML='<span style="color:var(--t3);font-size:.8rem;font-style:italic">Sin repuestos cargados</span>';return;}
+    c.innerHTML=svcDiagRepuestos.map((item,i)=>`
+      <div style="display:flex;gap:8px;align-items:flex-end">
+        <div class="field" style="flex:2"><label style="font-size:.6rem">Repuesto</label><input type="text" placeholder="Ej: Placa madre" value="${item.name}" onchange="updateDiagRepuesto(${i},'name',this.value)" /></div>
+        <div class="field" style="flex:1"><label style="font-size:.6rem">Cant</label><input type="number" value="${item.qty}" min="1" onchange="updateDiagRepuesto(${i},'qty',+this.value)" /></div>
+        <div class="field" style="flex:1"><label style="font-size:.6rem">$/Unid</label><input type="number" value="${item.price}" min="0" onchange="updateDiagRepuesto(${i},'price',+this.value)" /></div>
+        <button class="btn btn-danger btn-sm" style="height:36px" onclick="removeDiagRepuesto(${i})">✕</button>
+      </div>`).join('');
+  }
+
+  // Componentes cotizados por Fluidez3d (Mejora) — mismo patrón que extraItems.
+  let svcMejoraComponentes = [];
+  function addMejoraComponente(){svcMejoraComponentes.push({name:'',qty:1,price:0});renderMejoraComponentes();}
+  function removeMejoraComponente(i){svcMejoraComponentes.splice(i,1);renderMejoraComponentes();}
+  function updateMejoraComponente(i,field,val){svcMejoraComponentes[i][field]=val;}
+  function renderMejoraComponentes() {
+    const c=$('sv-mejora-componentes-list'); if(!c)return;
+    if(!svcMejoraComponentes.length){c.innerHTML='<span style="color:var(--t3);font-size:.8rem;font-style:italic">Sin componentes cargados</span>';return;}
+    c.innerHTML=svcMejoraComponentes.map((item,i)=>`
+      <div style="display:flex;gap:8px;align-items:flex-end">
+        <div class="field" style="flex:2"><label style="font-size:.6rem">Componente</label><input type="text" placeholder="Ej: Hotend all-metal" value="${item.name}" onchange="updateMejoraComponente(${i},'name',this.value)" /></div>
+        <div class="field" style="flex:1"><label style="font-size:.6rem">Cant</label><input type="number" value="${item.qty}" min="1" onchange="updateMejoraComponente(${i},'qty',+this.value)" /></div>
+        <div class="field" style="flex:1"><label style="font-size:.6rem">$/Unid</label><input type="number" value="${item.price}" min="0" onchange="updateMejoraComponente(${i},'price',+this.value)" /></div>
+        <button class="btn btn-danger btn-sm" style="height:36px" onclick="removeMejoraComponente(${i})">✕</button>
+      </div>`).join('');
+  }
+
   function setQuoteType(t) {
     $('qt-impresion').classList.toggle('active', t==='impresion');
     $('qt-servicio').classList.toggle('active', t==='servicio');
@@ -1781,15 +1822,14 @@
       body.fallas=checkedValues('sv-fallas');
       body.falla_otro=$('sv-falla-otro').value.trim();
       body.ubicacion=$('sv-diag-ubicacion').value;
-      body.repuestos_costo=+$('sv-repuestos-costo').value||0;
+      body.repuestos=svcDiagRepuestos.filter(i=>i.name.trim()!=='');
       body.mano_obra=+$('sv-mano-obra').value||0;
       body.reparacion_aprobada=$('sv-reparacion-aprobada').checked;
     } else if(svcSubtype==='mejora'){
       body.mejoras=checkedValues('sv-mejoras');
       body.mejora_otro=$('sv-mejora-otro').value.trim();
       body.repuesto_por=repuestoPor;
-      body.repuesto_desc=$('sv-repuesto-desc').value.trim();
-      body.repuesto_costo_mejora=+$('sv-repuesto-costo').value||0;
+      body.repuesto_componentes=svcMejoraComponentes.filter(i=>i.name.trim()!=='');
     }
     return body;
   }

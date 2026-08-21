@@ -730,15 +730,14 @@ class ServiceQuoteRequest(BaseModel):
     # ── Diagnóstico y reparación ──
     fallas: list[str] = []
     falla_otro: str = ""
-    repuestos_costo: float = 0
+    repuestos: list[dict] = []         # [{name, qty, price}, ...] — uno o varios componentes
     mano_obra: float = 0               # 0 → usa el default de config
     reparacion_aprobada: bool = False
     # ── Mejora ──
     mejoras: list[str] = []
     mejora_otro: str = ""
     repuesto_por: str = "cliente"      # cliente | fluidez
-    repuesto_desc: str = ""
-    repuesto_costo_mejora: float = 0
+    repuesto_componentes: list[dict] = []  # [{name, qty, price}, ...] — si repuesto_por="fluidez"
 
 
 class ServiceApproveRequest(BaseModel):
@@ -798,8 +797,7 @@ def _compute_service_quote(req: ServiceQuoteRequest, cfg: dict) -> dict:
             "qty":   1,
             "price": diag,
         })
-        if req.repuestos_costo and req.repuestos_costo > 0:
-            items.append({"name": "Repuestos (a costo)", "qty": 1, "price": round(req.repuestos_costo, 2)})
+        items.extend(_component_lines(req.repuestos, "Repuesto: {name}"))
         items.append({"name": "Mano de obra — reparación", "qty": 1, "price": round(labor, 2)})
         if domicilio:
             items.append({"name": "Traslado / servicio a domicilio", "qty": 1, "price": onsite})
@@ -826,13 +824,8 @@ def _compute_service_quote(req: ServiceQuoteRequest, cfg: dict) -> dict:
                 "qty":   1,
                 "price": round(_c(MEJORA_CFG_KEY[m]), 2),
             })
-        if req.repuesto_por == "fluidez" and req.repuesto_costo_mejora and req.repuesto_costo_mejora > 0:
-            rep_name = req.repuesto_desc.strip() or "insumo"
-            items.append({
-                "name":  f"Repuesto: {rep_name} (cotizado por Fluidez3d)",
-                "qty":   1,
-                "price": round(req.repuesto_costo_mejora, 2),
-            })
+        if req.repuesto_por == "fluidez":
+            items.extend(_component_lines(req.repuesto_componentes, "Repuesto: {name} (cotizado por Fluidez3d)"))
 
     total = round(sum(i["qty"] * i["price"] for i in items), 2)
 
@@ -844,6 +837,26 @@ def _compute_service_quote(req: ServiceQuoteRequest, cfg: dict) -> dict:
         "total":         total,
         "descripcion":   natural,
     }
+
+
+def _component_lines(components: list[dict], name_fmt: str = "{name}") -> list[dict]:
+    """Convierte las filas de '+ Agregar componente/repuesto' del front
+    ({name, qty, price}) en renglones de factura, salteando las vacías."""
+    lines: list[dict] = []
+    for c in components or []:
+        name = str((c or {}).get("name") or "").strip()
+        if not name:
+            continue
+        try:
+            qty = max(1, int(c.get("qty") or 1))
+        except (TypeError, ValueError):
+            qty = 1
+        try:
+            price = float(c.get("price") or 0)
+        except (TypeError, ValueError):
+            price = 0.0
+        lines.append({"name": name_fmt.format(name=name), "qty": qty, "price": round(price, 2)})
+    return lines
 
 
 def _labels_join(keys: list[str], mapping: dict, otro_text: str = "") -> str:
