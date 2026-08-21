@@ -1,8 +1,9 @@
 """Punto de entrada de Fluidez3d como aplicación de escritorio.
 
 Levanta el servidor FastAPI en un hilo interno y muestra la app en una ventana
-nativa de Windows (pywebview). No abre consola ni navegador; al cerrar la
-ventana, el programa termina.
+nativa de Windows (pywebview). Si la máquina no tiene instalado un runtime de
+.NET moderno (pywebview/pythonnet lo necesitan para la ventana nativa), cae
+automáticamente a abrir la app en el navegador predeterminado, sin romper.
 """
 
 import os
@@ -48,6 +49,29 @@ def _run_server(port: int) -> None:
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 
+def _run_in_browser_fallback(url: str) -> None:
+    """Camino de respaldo cuando no hay ventana nativa disponible.
+
+    No depende de .NET/pythonnet: abre la app en el navegador predeterminado
+    (webbrowser es stdlib) y mantiene el proceso vivo con un cuadro de diálogo
+    nativo de Windows (ctypes + user32, siempre disponible) que el usuario
+    cierra para salir de la app.
+    """
+    import ctypes
+    import webbrowser
+
+    webbrowser.open(url)
+    MB_ICONINFORMATION = 0x40
+    ctypes.windll.user32.MessageBoxW(
+        0,
+        "Fluidez3d se abrió en tu navegador.\n\n"
+        "Dejá esta ventana abierta mientras usás la app.\n"
+        "Cerrala (o hacé click en Aceptar) para salir de Fluidez3d.",
+        "Fluidez3d",
+        MB_ICONINFORMATION,
+    )
+
+
 def main() -> None:
     ensure_data_dir()
     port = _find_free_port()
@@ -56,15 +80,22 @@ def main() -> None:
     server.start()
 
     _wait_until_up(port)
+    url = f"http://127.0.0.1:{port}"
 
-    webview.create_window(
-        "Fluidez3d",
-        f"http://127.0.0.1:{port}",
-        width=1280,
-        height=860,
-        min_size=(900, 600),
-    )
-    webview.start()
+    try:
+        webview.create_window(
+            "Fluidez3d",
+            url,
+            width=1280,
+            height=860,
+            min_size=(900, 600),
+        )
+        webview.start()
+    except Exception:
+        # No hay runtime de .NET compatible en esta máquina para la ventana
+        # nativa (pythonnet/pywebview). En vez de crashear, seguimos andando
+        # abriendo la app en el navegador.
+        _run_in_browser_fallback(url)
 
 
 if __name__ == "__main__":
