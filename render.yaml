@@ -1,0 +1,14 @@
+\
+# Blueprint de Render (https://render.com/docs/blueprint-spec)
+# Permite desplegar Fluidez3d como servicio web con "New > Blueprint"
+# apuntando a este repositorio: Render detecta este archivo solo.
+services:
+  - type: web
+    name: fluidez3d
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-web.txt
+    startCommand: python main.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9

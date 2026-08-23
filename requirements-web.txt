@@ -1,0 +1,8 @@
+# Dependencias para el despliegue web (Render, etc.).
+# A diferencia de requirements.txt, no incluye pywebview: eso solo hace
+# falta para la app de escritorio (desktop.py) y no se usa al servir
+# main.py como servicio web.
+fastapi
+uvicorn[standard]
+reportlab
+python-multipart
